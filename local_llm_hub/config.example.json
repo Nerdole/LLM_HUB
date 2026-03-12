@@ -1,0 +1,89 @@
+{
+  "version": "1.0.0",
+  "app_name": "LLM Hub",
+  "debug": false,
+  "providers": [
+    {
+      "name": "ollama-local",
+      "type": "ollama",
+      "enabled": true,
+      "endpoint": "http://localhost",
+      "port": 11434,
+      "api_key": null,
+      "timeout": 30,
+      "max_retries": 3,
+      "retry_delay": 1.0,
+      "verify_ssl": true,
+      "models": [
+        {
+          "name": "llama2",
+          "temperature": 0.7,
+          "max_tokens": 2048,
+          "top_p": 0.9,
+          "top_k": 40,
+          "repeat_penalty": 1.1,
+          "custom_params": {}
+        },
+        {
+          "name": "mistral",
+          "temperature": 0.5,
+          "max_tokens": 4096,
+          "top_p": 0.95,
+          "top_k": 50,
+          "repeat_penalty": 1.0,
+          "custom_params": {}
+        }
+      ],
+      "custom_config": {}
+    },
+    {
+      "name": "ollama-remote",
+      "type": "ollama",
+      "enabled": false,
+      "endpoint": "http://192.168.1.100",
+      "port": 11434,
+      "api_key": null,
+      "timeout": 60,
+      "max_retries": 5,
+      "retry_delay": 2.0,
+      "verify_ssl": true,
+      "models": [],
+      "custom_config": {}
+    }
+  ],
+  "system": {
+    "refresh_interval": 5,
+    "max_concurrent_requests": 5,
+    "request_timeout": 60,
+    "log_level": "INFO",
+    "enable_debug": false,
+    "cors_origins": [
+      "*"
+    ],
+    "cache_enabled": true,
+    "cache_ttl": 300
+  },
+  "agent_behavior": {
+    "auto_select_enabled": false,
+    "auto_select_strategy": "round-robin",
+    "provider_priority": [
+      "ollama-local",
+      "ollama-remote"
+    ],
+    "fallback_rules": [
+      {
+        "enabled": true,
+        "primary_provider": "ollama-local",
+        "fallback_providers": [
+          "ollama-remote"
+        ],
+        "on_timeout": true,
+        "on_error": true
+      }
+    ],
+    "default_model": "llama2",
+    "model_selection_strategy": "first-available",
+    "enable_model_caching": true,
+    "cache_expiry_minutes": 10
+  }
+}

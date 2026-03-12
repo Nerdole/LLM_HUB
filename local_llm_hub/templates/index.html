@@ -1,0 +1,3161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Hub</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github-dark.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/highlight.min.js"></script>
+  <style>
+    /* ── Design tokens ─────────────────────────────────────────────────── */
+    :root {
+      --bg:          #080d1a;
+      --surface:     #0d1424;
+      --card:        rgba(255,255,255,0.030);
+      --card-hover:  rgba(255,255,255,0.055);
+      --border:      rgba(255,255,255,0.07);
+      --border-hi:   rgba(255,255,255,0.13);
+      --accent:      #6366f1;
+      --accent-2:    #7c3aed;
+      --accent-glow: rgba(99,102,241,0.25);
+      --success:     #10b981;
+      --error:       #f43f5e;
+      --warn:        #f59e0b;
+      --text:        rgba(255,255,255,0.90);
+      --text-dim:    rgba(255,255,255,0.40);
+      --text-ghost:  rgba(255,255,255,0.18);
+      --radius:      12px;
+      --radius-sm:   8px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { height: 100%; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      background-image:
+        radial-gradient(ellipse at 15% 0%,   rgba(99,102,241,0.07) 0%, transparent 55%),
+        radial-gradient(ellipse at 85% 100%, rgba(124,58,237,0.05)  0%, transparent 55%);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 14px; line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Scrollbar ─────────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+
+    /* ── Top nav ───────────────────────────────────────────────────────── */
+    #topnav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      height: 56px;
+      background: rgba(8,13,26,0.85);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center;
+      padding: 0 1.5rem; gap: 1.5rem;
+    }
+    .nav-logo {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 1rem; font-weight: 700; letter-spacing: -0.02em;
+      color: white; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-logo .gradient {
+      background: linear-gradient(135deg, #a5b4fc, #c084fc);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .nav-tabs { display: flex; gap: 4px; flex: 1; justify-content: center; }
+    .nav-tab {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 16px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-dim);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-tab:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+    .nav-tab.active {
+      background: rgba(99,102,241,0.15); color: #a5b4fc;
+      box-shadow: inset 0 0 0 1px rgba(99,102,241,0.3);
+    }
+    .nav-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    #nav-status {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; color: var(--text-dim); padding: 4px 10px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+    .icon-btn {
+      width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 8px; cursor: pointer; color: var(--text-dim);
+      transition: all 0.15s; font-size: 14px;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+
+    /* ── Main content ──────────────────────────────────────────────────── */
+    #app-main { margin-top: 56px; padding: 1.5rem; min-height: calc(100vh - 56px); }
+
+    /* ── Tab panels ────────────────────────────────────────────────────── */
+    .tab-panel { display: none; animation: fadeIn 0.2s ease; }
+    .tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+    /* Chat panel needs flex */
+    #panel-chat.active {
+      display: flex; flex-direction: column; gap: 1rem;
+      height: calc(100vh - 56px - 3rem);
+    }
+
+    /* ── Cards ─────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.25rem;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      transition: border-color 0.2s, box-shadow 0.2s;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.22);
+    }
+    .card:hover { border-color: var(--border-hi); box-shadow: 0 4px 22px rgba(0,0,0,0.32); }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 1.1rem; padding-bottom: 0.8rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-header h2 {
+      font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; color: var(--text);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-title {
+      font-size: 10.5px; font-weight: 700; color: var(--text-ghost);
+      text-transform: uppercase; letter-spacing: 0.10em; margin-bottom: 0.75rem; display: block;
+    }
+    .divider { height: 1px; background: var(--border); margin: 1.25rem -1.25rem; }
+
+    /* ── Panel page headers ──────────────────────────────────────────────── */
+    .panel-hd {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      margin-bottom: 1.75rem; padding-bottom: 1.35rem;
+      border-bottom: 1px solid var(--border); gap: 1rem; flex-wrap: wrap;
+    }
+    .panel-hd-label {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.13em;
+      text-transform: uppercase; color: #a5b4fc; margin-bottom: 0.35rem;
+    }
+    .panel-hd-title {
+      font-size: 1.45rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
+      color: white; margin-bottom: 0.3rem;
+    }
+    .panel-hd-sub {
+      font-size: 12.5px; color: var(--text-dim); line-height: 1.55; max-width: 580px;
+    }
+    .panel-hd-actions {
+      display: flex; gap: 8px; align-items: center; flex-shrink: 0; padding-top: 0.25rem;
+    }
+    /* Section separator ─ thin rule with label, used inside cards */
+    .section-sep {
+      display: flex; align-items: center; gap: 10px; margin: 1.35rem 0 1rem;
+    }
+    .section-sep::before, .section-sep::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .section-sep-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--text-ghost); white-space: nowrap;
+    }
+
+    /* ── Stats ─────────────────────────────────────────────────────────── */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 1.25rem 1.5rem; display: flex; align-items: center; gap: 1rem;
+      transition: all 0.2s; position: relative; overflow: hidden;
+    }
+    .stat-card::after {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(to right, transparent, rgba(99,102,241,0.55), transparent);
+    }
+    .stat-card:hover { background: var(--card-hover); border-color: rgba(99,102,241,0.28); transform: translateY(-2px); box-shadow: 0 8px 28px rgba(0,0,0,0.3); }
+    .stat-icon { font-size: 1.65rem; flex-shrink: 0; }
+    .stat-value { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; }
+    .stat-label { font-size: 10.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 3px; }
+
+    /* ── Dashboard grid ────────────────────────────────────────────────── */
+    .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+    .dash-full { grid-column: 1 / -1; }
+
+    /* ── Status dots ───────────────────────────────────────────────────── */
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .dot-online  { background: var(--success); animation: pulse-dot 2s ease-out infinite; }
+    .dot-offline { background: var(--error); }
+    .dot-checking{ background: var(--warn); }
+    .dot-idle    { background: var(--text-ghost); }
+    @keyframes pulse-dot {
+      0%   { box-shadow: 0 0 0 0   rgba(16,185,129,0.6); }
+      70%  { box-shadow: 0 0 0 6px rgba(16,185,129,0);   }
+      100% { box-shadow: 0 0 0 0   rgba(16,185,129,0);   }
+    }
+    @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.25; } }
+
+    /* ── Provider cards ────────────────────────────────────────────────── */
+    .provider-card {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.75rem 1rem; border: 1px solid var(--border);
+      border-radius: var(--radius-sm); transition: all 0.15s; gap: 10px;
+    }
+    .provider-card:hover { border-color: var(--border-hi); }
+    .provider-card.online  { border-color: rgba(16,185,129,0.25); background: rgba(16,185,129,0.05); }
+    .provider-card.offline { border-color: rgba(244,63,94,0.25);  background: rgba(244,63,94,0.05); }
+    .provider-card.error   { border-color: rgba(245,158,11,0.25); background: rgba(245,158,11,0.05); }
+
+    /* ── Model list ────────────────────────────────────────────────────── */
+    .models-list {
+      list-style: none; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      overflow: hidden; max-height: 360px; overflow-y: auto;
+    }
+    .model-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.625rem 1rem; border-bottom: 1px solid var(--border); transition: background 0.12s;
+    }
+    .model-row:last-child { border-bottom: none; }
+    .model-row:hover { background: rgba(255,255,255,0.035); }
+    .model-icon {
+      width: 28px; height: 28px; background: rgba(99,102,241,0.12);
+      border: 1px solid rgba(99,102,241,0.2); border-radius: 6px;
+      display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;
+    }
+    .chat-link-btn {
+      opacity: 0; font-size: 11px; padding: 3px 10px;
+      background: rgba(99,102,241,0.2); border: 1px solid rgba(99,102,241,0.35);
+      color: #a5b4fc; border-radius: 6px; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .model-row:hover .chat-link-btn { opacity: 1; }
+    .chat-link-btn:hover { background: rgba(99,102,241,0.35); }
+
+    /* ── Buttons ───────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 16px; border-radius: var(--radius-sm);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+      border: none; transition: all 0.15s;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: white; box-shadow: 0 2px 12px var(--accent-glow);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 4px 20px rgba(99,102,241,0.4); transform: translateY(-1px); }
+    .btn-secondary { background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: rgba(255,255,255,0.1); border-color: var(--border-hi); }
+    .btn-danger { background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.25); color: #fda4af; }
+    .btn-danger:hover:not(:disabled) { background: rgba(244,63,94,0.22); }
+    .btn-ghost { background: transparent; color: var(--text-dim); }
+    .btn-ghost:hover { color: var(--text); }
+    .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+    .badge-btn {
+      font-size: 11px; padding: 3px 10px; cursor: pointer;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      color: var(--text-dim); border-radius: 999px; transition: all 0.15s;
+    }
+    .badge-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+    .badge-btn.active { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.3); color: #6ee7b7; }
+
+    /* ── Forms / Inputs ────────────────────────────────────────────────── */
+    .input {
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      color: var(--text); border-radius: var(--radius-sm);
+      padding: 8px 12px; width: 100%; font-size: 13px;
+      transition: border-color 0.15s, box-shadow 0.15s; outline: none;
+    }
+    .input::placeholder { color: var(--text-ghost); }
+    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,0.12); }
+    select.input option { background: #1e293b; }
+    .form-label {
+      display: block; font-size: 11px; font-weight: 600;
+      color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px;
+    }
+    .form-field { display: flex; flex-direction: column; }
+    .form-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .checkbox { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+    /* ── Chat ──────────────────────────────────────────────────────────── */
+    .chat-toolbar { display: flex; gap: 1rem; align-items: flex-end; flex-shrink: 0; }
+    .toolbar-field { display: flex; flex-direction: column; min-width: 200px; flex: 1; }
+    .toolbar-field label { font-size: 11px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+    .chat-messages-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+    #chat-messages { flex: 1; overflow-y: auto; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+    .chat-placeholder {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      color: var(--text-ghost); font-size: 14px; text-align: center; padding: 2rem;
+    }
+    .chat-placeholder .ph-icon { font-size: 3rem; margin-bottom: 1rem; opacity: 0.6; }
+    .chat-stats-bar {
+      display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1.25rem;
+      border-top: 1px solid var(--border); font-size: 11px; color: var(--text-ghost); flex-shrink: 0;
+    }
+    .chat-input-card { flex-shrink: 0; }
+    .chat-input-row { display: flex; gap: 0.75rem; align-items: flex-end; }
+    .chat-textarea-wrap { flex: 1; }
+    .chat-textarea {
+      width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      color: var(--text); border-radius: var(--radius-sm);
+      padding: 10px 12px; font-size: 13px; resize: none;
+      min-height: 52px; max-height: 200px; outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s; font-family: inherit;
+    }
+    .chat-textarea::placeholder { color: var(--text-ghost); }
+    .chat-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,0.12); }
+    .chat-input-meta { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--text-ghost); }
+    .chat-actions { display: flex; flex-direction: column; gap: 6px; align-self: flex-end; }
+
+    /* ── Chat bubbles ──────────────────────────────────────────────────── */
+    .bubble-row { display: flex; gap: 10px; max-width: 88%; }
+    .bubble-row.user { align-self: flex-end; flex-direction: row-reverse; }
+    .bubble-row.assistant { align-self: flex-start; }
+    .bubble-avatar {
+      width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 14px; align-self: flex-end;
+      font-weight: 700; font-size: 13px;
+    }
+    .bubble-row.user .bubble-avatar { background: linear-gradient(135deg,#4f46e5,#7c3aed); color: white; }
+    .bubble-row.assistant .bubble-avatar { background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+    .bubble-content { padding: 10px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.65; }
+    .bubble-row.user .bubble-content {
+      background: linear-gradient(135deg, rgba(79,70,229,0.9), rgba(109,40,217,0.85));
+      border-bottom-right-radius: 4px; color: rgba(255,255,255,0.95);
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .bubble-row.assistant .bubble-content {
+      background: rgba(255,255,255,0.045); border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .bubble-streaming { font-style: italic; }
+
+    /* ── Markdown ──────────────────────────────────────────────────────── */
+    .md-content p  { margin-bottom: 0.6em; }
+    .md-content p:last-child { margin-bottom: 0; }
+    .md-content ul { list-style: disc; padding-left: 1.35em; margin-bottom: 0.5em; }
+    .md-content ol { list-style: decimal; padding-left: 1.35em; margin-bottom: 0.5em; }
+    .md-content li { margin-bottom: 0.2em; }
+    .md-content code:not(pre code) { background: rgba(0,0,0,0.4); padding: 0.1em 0.4em; border-radius: 4px; font-size: 0.88em; font-family: 'Fira Code',monospace; }
+    .md-content pre { background: #0d1117; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 0.9em 1em; overflow-x: auto; margin: 0.6em 0; position: relative; }
+    .md-content pre code { font-size: 0.82em; background: transparent; padding: 0; font-family: 'Fira Code',monospace; }
+    .md-content h1,.md-content h2,.md-content h3 { font-weight: 600; margin: 0.7em 0 0.3em; }
+    .md-content h1 { font-size: 1.15em; } .md-content h2 { font-size: 1.05em; } .md-content h3 { font-size: 0.98em; }
+    .md-content blockquote { border-left: 3px solid var(--accent); padding-left: 0.75em; color: var(--text-dim); margin: 0.5em 0; }
+    .md-content table { border-collapse: collapse; width: 100%; margin: 0.6em 0; font-size: 0.85em; }
+    .md-content th,.md-content td { border: 1px solid rgba(255,255,255,0.1); padding: 0.3em 0.7em; }
+    .md-content th { background: rgba(0,0,0,0.25); font-weight: 600; }
+    .md-content a { color: #818cf8; text-decoration: underline; }
+    .code-copy-btn {
+      position: absolute; top: 0.4em; right: 0.5em;
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-dim); padding: 2px 8px; border-radius: 4px; cursor: pointer; font-size: 11px;
+      transition: all 0.15s;
+    }
+    .code-copy-btn:hover { background: rgba(255,255,255,0.14); color: var(--text); }
+    .bubble-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.07);
+      font-size: 11px; color: var(--text-ghost);
+    }
+    .copy-msg-btn {
+      background: transparent; border: none; color: var(--text-ghost);
+      cursor: pointer; font-size: 11px; padding: 2px 6px; border-radius: 4px; transition: all 0.15s;
+    }
+    .copy-msg-btn:hover { background: rgba(255,255,255,0.07); color: var(--text-dim); }
+
+    /* ── Config ────────────────────────────────────────────────────────── */
+    .config-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 900px) { .config-grid { grid-template-columns: 1fr; } }
+    .prov-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.6rem 0.75rem; background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border); border-radius: var(--radius-sm); transition: border-color 0.15s;
+    }
+    .prov-item:hover { border-color: var(--border-hi); }
+    .prov-name { font-size: 13px; font-weight: 500; }
+    .prov-meta { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+
+    /* ── Commands ──────────────────────────────────────────────────────── */
+    .commands-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
+    @media (max-width: 900px) { .commands-grid { grid-template-columns: 1fr; } }
+    .cmd-response {
+      padding: 1rem; background: rgba(0,0,0,0.25);
+      border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px;
+    }
+    .intent-badge {
+      display: inline-block; padding: 2px 8px;
+      background: rgba(99,102,241,0.15); border: 1px solid rgba(99,102,241,0.3);
+      color: #a5b4fc; border-radius: 999px; font-size: 11px;
+    }
+    .example-cmd {
+      display: block; width: 100%; text-align: left; padding: 8px 12px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border); border-left: 2px solid transparent;
+      color: var(--text-dim); border-radius: var(--radius-sm); cursor: pointer; font-size: 12.5px;
+      transition: all 0.15s;
+    }
+    .example-cmd:hover { background: rgba(255,255,255,0.07); color: var(--text); border-color: var(--border-hi); border-left-color: var(--accent); }
+    .cmd-model-btn {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; padding: 6px 10px; background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; cursor: pointer; transition: all 0.15s; font-size: 12px;
+    }
+    .cmd-model-btn:hover { background: rgba(99,102,241,0.1); border-color: rgba(99,102,241,0.3); }
+
+    /* ── Toasts ────────────────────────────────────────────────────────── */
+    #toasts {
+      position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999;
+      display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none;
+    }
+    .toast {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 12px 16px; border-radius: var(--radius-sm);
+      border: 1px solid; font-size: 13px; max-width: 380px;
+      pointer-events: all;
+      opacity: 0; transform: translateX(12px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(0); }
+    .toast-success { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.35); color: #a7f3d0; }
+    .toast-error   { background: rgba(244,63,94,0.14);  border-color: rgba(244,63,94,0.35);  color: #fecdd3; }
+    .toast-warning { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.35); color: #fde68a; }
+    .toast-info    { background: rgba(99,102,241,0.14); border-color: rgba(99,102,241,0.35); color: #c7d2fe; }
+    .toast-icon { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
+
+    /* ── Resources (RAG + MCP) ────────────────────────────────────── */
+    .resources-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
+    @media (max-width: 960px) { .resources-layout { grid-template-columns: 1fr; } }
+
+    .res-card {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      overflow: hidden; background: var(--card); margin-bottom: 0.75rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .res-card:hover { border-color: var(--border-hi); box-shadow: 0 4px 18px rgba(0,0,0,0.28); }
+    .res-card-header {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px;
+    }
+    .res-name { font-size: 13px; font-weight: 700; }
+    .res-card-body { padding: 10px 14px; border-top: 1px solid var(--border); background: rgba(0,0,0,0.15); }
+    .res-upload-label { display: inline-flex; align-items: center; cursor: pointer; margin-top: 8px; }
+    .rag-progress-box {
+      font-size: 11px; color: var(--text-dim); padding: 6px 10px;
+      background: rgba(0,0,0,0.25); border-radius: 6px; border: 1px solid var(--border);
+    }
+
+    .tool-pill {
+      display: inline-block; padding: 2px 8px;
+      background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.25);
+      color: #6ee7b7; border-radius: 999px; font-size: 11px;
+      font-family: monospace; cursor: default;
+    }
+
+    /* resource picker in step cards */
+    .res-picker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .res-pick-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--card);
+      color: var(--text-dim); transition: all 0.12s;
+      user-select: none;
+    }
+    .res-pick-chip:hover { border-color: var(--border-hi); color: var(--text); }
+    .res-pick-chip input[type=checkbox] { display: none; }
+    .res-pick-chip.checked { background: rgba(99,102,241,0.15); border-color: rgba(99,102,241,0.45); color: #c7d2fe; }
+    .res-pick-chip.mcp.checked { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.35); color: #6ee7b7; }
+
+    /* ── Pipelines ─────────────────────────────────────────────────────── */
+    .pipeline-layout {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+    @media (max-width: 1100px) { .pipeline-layout { grid-template-columns: 1fr; } }
+    .pipeline-main { display: flex; flex-direction: column; gap: 1.5rem; }
+
+    /* saved pipeline list item */
+    .pl-list-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px; border-radius: var(--radius-sm);
+      background: var(--card); border: 1px solid var(--border);
+      cursor: pointer; transition: background 0.15s;
+    }
+    .pl-list-item:hover { background: var(--card-hover); }
+    .pl-list-item.active { border-color: var(--accent); background: rgba(99,102,241,0.07); }
+    .pl-list-info { flex: 1; min-width: 0; overflow: hidden; }
+    .pl-list-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl-list-meta { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+
+    /* step card inside builder */
+    .pl-step-card {
+      border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .pl-step-card:hover { border-color: var(--border-hi); }
+    .pl-step-header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; cursor: pointer;
+      background: var(--card); transition: background 0.15s;
+      user-select: none;
+    }
+    .pl-step-header:hover { background: var(--card-hover); }
+    .pl-step-num {
+      width: 20px; height: 20px; border-radius: 50%; background: var(--accent);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; flex-shrink: 0;
+    }
+    .pl-step-name { flex: 1; font-size: 13px; font-weight: 500; }
+    .pl-step-badge {
+      font-family: monospace; font-size: 11px; padding: 2px 7px;
+      background: rgba(99,102,241,0.13); color: var(--accent); border-radius: 999px;
+      max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .pl-step-actions { display: flex; gap: 2px; flex-shrink: 0; }
+    .pl-step-body {
+      padding: 14px; border-top: 1px solid var(--border);
+      background: rgba(0,0,0,0.15);
+    }
+
+    /* pipeline run area */
+    .pl-run-row {
+      display: flex; gap: 8px; align-items: flex-start; margin-bottom: 0.75rem;
+    }
+    .pl-run-row .chat-textarea { flex: 1; resize: none; min-height: 44px; max-height: 120px; }
+
+    /* execution log */
+    .pl-log {
+      max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem;
+    }
+    .pl-log-block { /* one step's output */ }
+    .pl-log-hdr {
+      display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+      font-size: 11px; font-weight: 600; color: var(--text-dim);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .pl-log-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .pl-log-content {
+      padding: 10px 12px; border-radius: var(--radius-sm);
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 13px; line-height: 1.65; word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .pl-log-content.md-content { white-space: normal; }
+    .pl-loop-divider {
+      text-align: center; color: var(--text-ghost); font-size: 11px;
+      border-top: 1px solid var(--border); padding-top: 0.5rem;
+    }
+    .pl-done-msg { text-align: center; color: var(--success); font-size: 13px; }
+
+    /* ── Welcome / Home ─────────────────────────────────────────────────── */
+    #panel-home { margin: -1.5rem; padding: 0; }
+    .home-hero {
+      position: relative; overflow: hidden;
+      min-height: 92vh; display: flex; align-items: center; justify-content: center;
+      background:
+        radial-gradient(ellipse at 30% 50%, rgba(99,102,241,0.12) 0%, transparent 55%),
+        radial-gradient(ellipse at 70% 20%, rgba(124,58,237,0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 90% 80%, rgba(16,185,129,0.05) 0%, transparent 45%);
+    }
+    .home-hero::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background-image: radial-gradient(circle, rgba(99,102,241,0.2) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(ellipse 80% 70% at center, black 30%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 70% at center, black 30%, transparent 80%);
+      animation: homeGridDrift 25s linear infinite;
+    }
+    @keyframes homeGridDrift {
+      0%   { background-position: 0 0; }
+      100% { background-position: 44px 44px; }
+    }
+    .home-scanline {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(to bottom,
+        transparent 0%, rgba(99,102,241,0.05) 48%,
+        rgba(99,102,241,0.10) 50%, rgba(99,102,241,0.05) 52%, transparent 100%);
+      background-size: 100% 300%; animation: homeScan 10s linear infinite;
+    }
+    @keyframes homeScan {
+      0%  { background-position: 0 -100%; }
+      100%{ background-position: 0  200%; }
+    }
+    .home-corner {
+      position: absolute; width: 60px; height: 60px; pointer-events: none;
+    }
+    .home-corner-tl { top: 2rem; left: 2rem;
+      border-top: 1px solid rgba(99,102,241,0.45); border-left: 1px solid rgba(99,102,241,0.45); }
+    .home-corner-tr { top: 2rem; right: 2rem;
+      border-top: 1px solid rgba(99,102,241,0.45); border-right: 1px solid rgba(99,102,241,0.45); }
+    .home-corner-bl { bottom: 2rem; left: 2rem;
+      border-bottom: 1px solid rgba(99,102,241,0.45); border-left: 1px solid rgba(99,102,241,0.45); }
+    .home-corner-br { bottom: 2rem; right: 2rem;
+      border-bottom: 1px solid rgba(99,102,241,0.45); border-right: 1px solid rgba(99,102,241,0.45); }
+    /* hero divider line */
+    .home-hero-line {
+      position: absolute; bottom: 0; left: 10%; right: 10%; height: 1px;
+      background: linear-gradient(to right, transparent, rgba(99,102,241,0.4), transparent);
+    }
+    .home-hero-content {
+      position: relative; z-index: 1;
+      text-align: center; padding: 4rem 2rem 3rem;
+      max-width: 820px; width: 100%;
+    }
+    .home-hero-tag {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase;
+      color: #a5b4fc; padding: 5px 16px;
+      background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.28);
+      border-radius: 999px; margin-bottom: 1.75rem;
+    }
+    .home-hero-tag::before {
+      content: ''; width: 5px; height: 5px; border-radius: 50%;
+      background: #a5b4fc; flex-shrink: 0;
+      animation: tagBlink 2.4s ease-in-out infinite;
+    }
+    @keyframes tagBlink {
+      0%,100% { opacity: 1; box-shadow: 0 0 6px #a5b4fc; }
+      50%     { opacity: 0.25; box-shadow: none; }
+    }
+    .home-hero-title {
+      font-size: clamp(3.2rem, 9vw, 6.5rem); font-weight: 900;
+      letter-spacing: -0.035em; line-height: 0.95;
+      color: white; margin-bottom: 0.6rem;
+    }
+    .home-hero-title span {
+      background: linear-gradient(135deg, #a5b4fc 0%, #c084fc 45%, #f0abfc 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 40px rgba(165,180,252,0.45));
+    }
+    .home-hero-ver {
+      font-size: 11px; color: var(--text-ghost); letter-spacing: 0.12em;
+      font-weight: 600; text-transform: uppercase; margin-bottom: 1.5rem;
+    }
+    .home-hero-sub {
+      font-size: 1.05rem; color: rgba(255,255,255,0.55); line-height: 1.75;
+      max-width: 600px; margin: 0 auto 2.25rem;
+    }
+    .home-hero-ctas {
+      display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+      margin-bottom: 3rem;
+    }
+    .home-cta-primary {
+      padding: 11px 26px; border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, #6366f1, #7c3aed);
+      border: none; color: white; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 0 24px rgba(99,102,241,0.45);
+    }
+    .home-cta-primary:hover {
+      transform: translateY(-2px); box-shadow: 0 8px 32px rgba(99,102,241,0.55);
+    }
+    .home-cta-secondary {
+      padding: 10px 22px; border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border-hi);
+      color: var(--text-dim); font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .home-cta-secondary:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+    /* mini flow diagram */
+    .home-flow {
+      display: flex; align-items: center; justify-content: center;
+      flex-wrap: wrap; gap: 2px;
+    }
+    .home-flow-node {
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      padding: 10px 14px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); font-size: 11px; color: var(--text-ghost);
+      min-width: 76px; text-align: center; flex-shrink: 0;
+    }
+    .home-flow-node-icon { font-size: 17px; }
+    .home-flow-node.accent {
+      border-color: rgba(99,102,241,0.38); background: rgba(99,102,241,0.07);
+      color: rgba(165,180,252,0.85);
+    }
+    .home-flow-arrow {
+      color: rgba(99,102,241,0.4); font-size: 14px; padding: 0 2px;
+      position: relative; overflow: visible;
+    }
+    .home-flow-dot {
+      position: absolute; top: 50%; width: 5px; height: 5px; border-radius: 50%;
+      background: #6366f1; transform: translateY(-50%);
+      animation: flowSlide 2s ease-in-out infinite;
+    }
+    .home-flow-arrow:nth-child(2) .home-flow-dot { animation-delay: 0s; }
+    .home-flow-arrow:nth-child(4) .home-flow-dot { animation-delay: 0.5s; }
+    .home-flow-arrow:nth-child(6) .home-flow-dot { animation-delay: 1s; }
+    .home-flow-arrow:nth-child(8) .home-flow-dot { animation-delay: 1.5s; }
+    @keyframes flowSlide {
+      0%   { left: -8px; opacity: 0; }
+      20%  { opacity: 1; }
+      80%  { opacity: 1; }
+      100% { left: 26px; opacity: 0; }
+    }
+    /* ── Home sections ─────────────────────────────────────────────────── */
+    .home-section {
+      padding: 3rem 2.5rem;
+      border-top: 1px solid var(--border);
+    }
+    .home-section-label {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase;
+      color: #a5b4fc; margin-bottom: 0.5rem;
+    }
+    .home-section-title {
+      font-size: 1.6rem; font-weight: 800; color: white; margin-bottom: 0.4rem;
+      letter-spacing: -0.02em;
+    }
+    .home-section-sub {
+      font-size: 13px; color: var(--text-dim); line-height: 1.65;
+      margin-bottom: 2rem; max-width: 640px;
+    }
+    /* ── Feature cards ─────────────────────────────────────────────────── */
+    .home-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+      gap: 1rem;
+    }
+    .home-card {
+      position: relative; overflow: hidden;
+      padding: 1.4rem 1.5rem 2.5rem; border-radius: var(--radius);
+      background: var(--card); border: 1px solid var(--border);
+      cursor: pointer; transition: all 0.2s;
+      opacity: 0; transform: translateY(18px);
+      animation: homeCardIn 0.45s ease forwards;
+    }
+    .home-card:hover {
+      background: var(--card-hover); border-color: var(--border-hi);
+      transform: translateY(-4px);
+      box-shadow: 0 16px 48px rgba(0,0,0,0.35);
+    }
+    .home-card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg,
+        var(--hc-accent, rgba(99,102,241,0.06)) 0%, transparent 55%);
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .home-card:hover::before { opacity: 1; }
+    @keyframes homeCardIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .home-card:nth-child(1){ animation-delay:0.04s; }
+    .home-card:nth-child(2){ animation-delay:0.09s; }
+    .home-card:nth-child(3){ animation-delay:0.14s; }
+    .home-card:nth-child(4){ animation-delay:0.19s; }
+    .home-card:nth-child(5){ animation-delay:0.24s; }
+    .home-card:nth-child(6){ animation-delay:0.29s; }
+    .home-card-icon {
+      font-size: 1.6rem; margin-bottom: 0.75rem;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .home-card-badge {
+      font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+      padding: 2px 9px; border-radius: 999px;
+      background: rgba(99,102,241,0.13); color: #a5b4fc;
+      border: 1px solid rgba(99,102,241,0.24);
+    }
+    .home-card-badge.new {
+      background: rgba(16,185,129,0.13); color: #34d399;
+      border-color: rgba(16,185,129,0.24);
+    }
+    .home-card-title {
+      font-size: 15px; font-weight: 700; color: white; margin-bottom: 0.4rem;
+    }
+    .home-card-desc {
+      font-size: 12.5px; color: var(--text-dim); line-height: 1.65; margin-bottom: 0.85rem;
+    }
+    .home-card-features {
+      list-style: none; display: flex; flex-direction: column; gap: 5px;
+    }
+    .home-card-features li {
+      font-size: 11.5px; color: var(--text-ghost);
+      display: flex; align-items: flex-start; gap: 6px; line-height: 1.5;
+    }
+    .home-card-features li::before { content: '›'; color: #6366f1; font-weight: 900; flex-shrink: 0; }
+    .home-card-arrow {
+      position: absolute; bottom: 1.1rem; right: 1.25rem;
+      font-size: 15px; color: var(--text-ghost); transition: all 0.2s;
+    }
+    .home-card:hover .home-card-arrow { color: #a5b4fc; transform: translateX(4px); }
+    /* ── Architecture diagram ───────────────────────────────────────────── */
+    .home-arch-wrap {
+      padding: 1.75rem; border-radius: var(--radius);
+      background: rgba(255,255,255,0.018); border: 1px solid var(--border);
+      margin-bottom: 1rem; overflow-x: auto;
+    }
+    .home-arch-row {
+      display: flex; align-items: stretch; gap: 0;
+      flex-wrap: nowrap; min-width: max-content; margin: 0 auto;
+    }
+    .home-arch-node {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px; padding: 14px 16px; border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      font-size: 11px; color: var(--text-dim); min-width: 108px; text-align: center;
+    }
+    .home-arch-node b { color: var(--text); font-size: 12px; display: block; margin-bottom: 2px; }
+    .home-arch-node small { font-size: 10px; line-height: 1.4; }
+    .home-arch-node.rag { border-color: rgba(99,102,241,0.35); background: rgba(99,102,241,0.07); }
+    .home-arch-node.mcp { border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.07); }
+    .home-arch-node.agent {
+      border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.07); color: #fcd34d;
+    }
+    .home-arch-node.io { border-color: rgba(255,255,255,0.13); }
+    .home-arch-conn {
+      display: flex; align-items: center; padding: 0 6px; flex-shrink: 0; position: relative;
+    }
+    .home-arch-conn::after {
+      content: ''; display: block; width: 32px; height: 1px;
+      background: linear-gradient(to right, rgba(99,102,241,0.3), rgba(99,102,241,0.6));
+    }
+    .home-arch-conn span {
+      position: absolute; right: 6px; top: 50%;
+      transform: translateY(-50%);
+      color: rgba(99,102,241,0.55); font-size: 9px;
+    }
+    .home-arch-loop {
+      text-align: center; font-size: 11px; color: var(--text-ghost);
+      border: 1px dashed rgba(99,102,241,0.2); border-radius: 999px;
+      padding: 5px 20px; margin-top: 1rem; display: inline-block;
+    }
+    /* ── Tech stack ─────────────────────────────────────────────────────── */
+    .home-tech-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .home-tech-badge {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 14px; border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-dim); transition: border-color 0.2s;
+    }
+    .home-tech-badge:hover { border-color: var(--border-hi); }
+    .home-tech-badge span { color: var(--text); font-weight: 600; }
+
+    /* ── Misc ──────────────────────────────────────────────────────────── */
+    .space-y-2 > * + * { margin-top: 0.5rem; }
+    .space-y-3 > * + * { margin-top: 0.75rem; }
+    .space-y-4 > * + * { margin-top: 1rem; }
+    .subtle-text { font-size: 11px; color: var(--text-ghost); }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ TOP NAVIGATION ════════════════════════════════════════════════════ -->
+  <header id="topnav">
+    <div class="nav-logo">
+      <span>⚛</span>
+      <span>LLM <span class="gradient">Hub</span></span>
+    </div>
+    <nav class="nav-tabs">
+      <button class="nav-tab active" data-tab="home"      onclick="LLMHub.Router.navigate('home', event)">◈ Accueil</button>
+      <button class="nav-tab" data-tab="dashboard" onclick="LLMHub.Router.navigate('dashboard', event)">📊 Dashboard</button>
+      <button class="nav-tab" data-tab="chat"      onclick="LLMHub.Router.navigate('chat', event)">🤖 Chat</button>
+      <button class="nav-tab" data-tab="config"    onclick="LLMHub.Router.navigate('config', event)">⚙️ Configure</button>
+      <button class="nav-tab" data-tab="commands"  onclick="LLMHub.Router.navigate('commands', event)">⚡ Commands</button>
+      <button class="nav-tab" data-tab="resources" onclick="LLMHub.Router.navigate('resources', event)">📚 Resources</button>
+      <button class="nav-tab" data-tab="pipelines" onclick="LLMHub.Router.navigate('pipelines', event)">🔗 Pipelines</button>
+    </nav>
+    <div class="nav-actions">
+      <div id="nav-status">
+        <span class="dot dot-checking" id="nav-dot"></span>
+        <span id="nav-status-text">Scanning…</span>
+      </div>
+      <button class="icon-btn" onclick="LLMHub.Dashboard.update()" title="Refresh">↻</button>
+    </div>
+  </header>
+
+  <!-- ═══ PANELS ════════════════════════════════════════════════════════════ -->
+  <main id="app-main">
+
+    <!-- ── HOME ────────────────────────────────────────────────────────────── -->
+    <section id="panel-home" class="tab-panel active">
+
+      <!-- HERO -->
+      <div class="home-hero">
+        <div class="home-scanline"></div>
+        <div class="home-corner home-corner-tl"></div>
+        <div class="home-corner home-corner-tr"></div>
+        <div class="home-corner home-corner-bl"></div>
+        <div class="home-corner home-corner-br"></div>
+        <div class="home-hero-line"></div>
+        <div class="home-hero-content">
+          <div class="home-hero-tag">AI Orchestration Platform &nbsp;·&nbsp; Local-First &nbsp;·&nbsp; Open Source</div>
+          <h1 class="home-hero-title">LLM <span>Hub</span></h1>
+          <p class="home-hero-ver">v1.0 &nbsp;·&nbsp; Powered by Ollama &amp; OpenAI-compatible backends</p>
+          <p class="home-hero-sub">
+            Orchestrez des boucles d'agents IA spécialisés en local. Chaque agent dispose
+            de son propre modèle, de sa base de connaissances RAG et de ses outils MCP&nbsp;—
+            connectés en pipeline et répétés en boucle jusqu'au résultat souhaité.
+          </p>
+          <div class="home-hero-ctas">
+            <button class="home-cta-primary" onclick="LLMHub.Router.navigate('pipelines')">▶&nbsp; Créer un Pipeline</button>
+            <button class="home-cta-secondary" onclick="LLMHub.Router.navigate('resources')">📚&nbsp; Ressources RAG / MCP</button>
+            <button class="home-cta-secondary" onclick="LLMHub.Router.navigate('dashboard')">📊&nbsp; Dashboard</button>
+          </div>
+          <!-- Mini pipeline flow diagram -->
+          <div class="home-flow">
+            <div class="home-flow-node"><span class="home-flow-node-icon">💬</span>Input</div>
+            <div class="home-flow-arrow">→<span class="home-flow-dot"></span></div>
+            <div class="home-flow-node accent"><span class="home-flow-node-icon">🧠</span>Agent 1<br><small>RAG + MCP</small></div>
+            <div class="home-flow-arrow">→<span class="home-flow-dot"></span></div>
+            <div class="home-flow-node accent"><span class="home-flow-node-icon">🤖</span>Agent 2<br><small>RAG + MCP</small></div>
+            <div class="home-flow-arrow">→<span class="home-flow-dot"></span></div>
+            <div class="home-flow-node accent"><span class="home-flow-node-icon">🔬</span>Agent N<br><small>RAG + MCP</small></div>
+            <div class="home-flow-arrow">→<span class="home-flow-dot"></span></div>
+            <div class="home-flow-node"><span class="home-flow-node-icon">✅</span>Output</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FEATURE CARDS -->
+      <div class="home-section">
+        <div class="home-section-label">Navigation</div>
+        <div class="home-section-title">Tous les modules</div>
+        <div class="home-section-sub">Chaque section offre un ensemble d'outils complémentaires pour construire, déployer et monitorer vos agents IA.</div>
+        <div class="home-cards-grid">
+
+          <div class="home-card" style="--hc-accent:rgba(16,185,129,0.08)" onclick="LLMHub.Router.navigate('dashboard')">
+            <div class="home-card-icon">📊 <span class="home-card-badge">Temps réel</span></div>
+            <div class="home-card-title">Dashboard</div>
+            <div class="home-card-desc">Surveillez en temps réel l'état de vos providers LLM et la liste des modèles détectés.</div>
+            <ul class="home-card-features">
+              <li>Scan automatique des providers</li>
+              <li>Affichage de tous les modèles</li>
+              <li>Indicateur de santé par provider</li>
+            </ul>
+            <span class="home-card-arrow">→</span>
+          </div>
+
+          <div class="home-card" style="--hc-accent:rgba(99,102,241,0.1)" onclick="LLMHub.Router.navigate('chat')">
+            <div class="home-card-icon">🤖 <span class="home-card-badge">Streaming</span></div>
+            <div class="home-card-title">Chat</div>
+            <div class="home-card-desc">Interface de conversation directe avec n'importe quel modèle local. Streaming token par token, historique, prompt système.</div>
+            <ul class="home-card-features">
+              <li>Streaming SSE temps réel</li>
+              <li>System prompt personnalisable</li>
+              <li>Rendu Markdown + code highlighting</li>
+            </ul>
+            <span class="home-card-arrow">→</span>
+          </div>
+
+          <div class="home-card" style="--hc-accent:rgba(245,158,11,0.07)" onclick="LLMHub.Router.navigate('config')">
+            <div class="home-card-icon">⚙️ <span class="home-card-badge">Providers</span></div>
+            <div class="home-card-title">Configuration</div>
+            <div class="home-card-desc">Gérez vos fournisseurs LLM : Ollama local, OpenAI, hôtes distants. Activez / désactivez et configurez chaque endpoint.</div>
+            <ul class="home-card-features">
+              <li>Ollama, OpenAI, compatible OpenAI</li>
+              <li>URL personnalisée par provider</li>
+              <li>Export / import YAML</li>
+            </ul>
+            <span class="home-card-arrow">→</span>
+          </div>
+
+          <div class="home-card" style="--hc-accent:rgba(244,63,94,0.07)" onclick="LLMHub.Router.navigate('commands')">
+            <div class="home-card-icon">⚡ <span class="home-card-badge">Agents</span></div>
+            <div class="home-card-title">Commandes</div>
+            <div class="home-card-desc">Exécutez des agents pré-construits en une commande : résumé, traduction, analyse de code, raisonnement, génération structurée.</div>
+            <ul class="home-card-features">
+              <li>Templates d'agents spécialisés</li>
+              <li>Exécution avec streaming</li>
+              <li>Sélection de modèle par commande</li>
+            </ul>
+            <span class="home-card-arrow">→</span>
+          </div>
+
+          <div class="home-card" style="--hc-accent:rgba(16,185,129,0.08)" onclick="LLMHub.Router.navigate('resources')">
+            <div class="home-card-icon">📚 <span class="home-card-badge new">RAG · MCP</span></div>
+            <div class="home-card-title">Ressources</div>
+            <div class="home-card-desc">Registre centralisé pour vos bases de connaissances (RAG) et serveurs d'outils (MCP), réutilisables dans tous les pipelines.</div>
+            <ul class="home-card-features">
+              <li>RAG : upload docs, embeddings Ollama, recherche cosinus</li>
+              <li>MCP : HTTP/SSE et stdio JSON-RPC 2.0</li>
+              <li>Registre nommé, attachable par step</li>
+            </ul>
+            <span class="home-card-arrow">→</span>
+          </div>
+
+          <div class="home-card" style="--hc-accent:rgba(139,92,246,0.1)" onclick="LLMHub.Router.navigate('pipelines')">
+            <div class="home-card-icon">🔗 <span class="home-card-badge new">Boucles</span></div>
+            <div class="home-card-title">Pipelines</div>
+            <div class="home-card-desc">Construisez des boucles d'agents en cascade. Chaque step a son propre modèle, RAG et MCP. Répétez la chaîne N fois.</div>
+            <ul class="home-card-features">
+              <li>RAG + MCP indépendants par step</li>
+              <li>Passage de contexte complet entre agents</li>
+              <li>Boucles fermées — loop count configurable</li>
+            </ul>
+            <span class="home-card-arrow">→</span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ARCHITECTURE -->
+      <div class="home-section">
+        <div class="home-section-label">Architecture</div>
+        <div class="home-section-title">Boucles d'agents fermées ✓</div>
+        <div class="home-section-sub">Oui — chaque step de pipeline possède son propre RAG index et son propre serveur MCP. Vous construisez N agents spécialisés en cascade, chacun avec sa base de connaissances et ses outils, le tout bouclé M fois.</div>
+        <div class="home-arch-wrap">
+          <div class="home-arch-row">
+            <div class="home-arch-node io"><b>Input</b>Texte libre</div>
+            <div class="home-arch-conn"><span>▶</span></div>
+            <div class="home-arch-node agent">
+              <b>Agent 1</b>Chercheur
+              <small style="color:rgba(165,180,252,0.8)">📚 RAG: Base docs</small>
+              <small style="color:rgba(52,211,153,0.8)">🔌 MCP: Web search</small>
+            </div>
+            <div class="home-arch-conn"><span>▶</span></div>
+            <div class="home-arch-node agent">
+              <b>Agent 2</b>Analyste
+              <small style="color:rgba(165,180,252,0.8)">📚 RAG: Règles métier</small>
+              <small style="color:rgba(52,211,153,0.8)">🔌 MCP: Calculator</small>
+            </div>
+            <div class="home-arch-conn"><span>▶</span></div>
+            <div class="home-arch-node agent">
+              <b>Agent 3</b>Rédacteur
+              <small style="color:rgba(165,180,252,0.8)">📚 RAG: Style guide</small>
+              <small style="color:rgba(52,211,153,0.8)">🔌 MCP: Formatter</small>
+            </div>
+            <div class="home-arch-conn"><span>▶</span></div>
+            <div class="home-arch-node io"><b>Output</b>Structuré</div>
+          </div>
+          <div style="text-align:center;margin-top:1rem">
+            <span class="home-arch-loop">↺&nbsp; Loop count configurable &nbsp;·&nbsp; chaque agent reçoit la sortie du précédent &nbsp;·&nbsp; contexte complet partageable</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TECH STACK -->
+      <div class="home-section" style="padding-bottom:3.5rem">
+        <div class="home-section-label">Stack technique</div>
+        <div class="home-section-title">Tout local, tout ouvert</div>
+        <div class="home-section-sub" style="margin-bottom:1.25rem">Aucune dépendance cloud obligatoire. Vos données, vos modèles, vos outils — 100 % chez vous.</div>
+        <div class="home-tech-grid">
+          <div class="home-tech-badge">⚡ <span>FastAPI</span> Backend Python async</div>
+          <div class="home-tech-badge">🦙 <span>Ollama</span> Inférence LLM locale</div>
+          <div class="home-tech-badge">🔌 <span>MCP</span> Model Context Protocol JSON-RPC</div>
+          <div class="home-tech-badge">🧠 <span>RAG</span> Embeddings Ollama + cosine search</div>
+          <div class="home-tech-badge">📡 <span>SSE</span> Streaming temps réel</div>
+          <div class="home-tech-badge">🔗 <span>Pipelines</span> Boucles multi-agents</div>
+          <div class="home-tech-badge">🔒 <span>Local-first</span> 100 % offline</div>
+          <div class="home-tech-badge">🐍 <span>Pydantic v2</span> Validation des modèles</div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ── DASHBOARD ──────────────────────────────────────────────────────── -->
+    <section id="panel-dashboard" class="tab-panel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-hd-label">📊 Monitoring</div>
+          <h1 class="panel-hd-title">Dashboard</h1>
+          <p class="panel-hd-sub">État en temps réel de vos providers LLM et des modèles disponibles.</p>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">🟢</div>
+          <div>
+            <div class="stat-value" id="stat-providers">—</div>
+            <div class="stat-label">Providers Online</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🧠</div>
+          <div>
+            <div class="stat-value" id="stat-models">—</div>
+            <div class="stat-label">Models Available</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📡</div>
+          <div>
+            <div class="stat-value" id="stat-status" style="font-size:1.1rem">Scanning…</div>
+            <div class="stat-label">System Status</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Providers</h2>
+            <div style="display:flex;gap:6px">
+              <button id="btn-autorefresh" class="badge-btn active" onclick="LLMHub.Dashboard.toggleAutoRefresh()">⏸ Auto-refresh</button>
+              <button class="badge-btn" onclick="LLMHub.Dashboard.update()">↻ Refresh</button>
+            </div>
+          </div>
+          <div id="dash-providers" class="space-y-2">
+            <div class="provider-card"><span class="subtle-text">Loading…</span></div>
+          </div>
+        </div>
+
+        <div class="card dash-full">
+          <div class="card-header">
+            <h2>Available Models</h2>
+            <span id="dash-model-count" class="badge-btn" style="cursor:default"></span>
+          </div>
+          <ul id="dash-models" class="models-list">
+            <li class="model-row"><span class="subtle-text">Loading…</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── CHAT ───────────────────────────────────────────────────────────── -->
+    <section id="panel-chat" class="tab-panel">
+      <div class="chat-toolbar card">
+        <div class="toolbar-field">
+          <label class="form-label">Model</label>
+          <select id="chat-model-select" class="input">
+            <option value="">— Select a model —</option>
+          </select>
+        </div>
+        <div class="toolbar-field" style="flex:2">
+          <label class="form-label">System Prompt <span style="color:var(--text-ghost)">(optional)</span></label>
+          <input type="text" id="chat-system-prompt" class="input" placeholder="You are a helpful assistant.">
+        </div>
+        <button onclick="LLMHub.Chat.clear()" class="btn btn-secondary btn-sm" style="align-self:flex-end;height:36px">🗑 Clear</button>
+      </div>
+
+      <div class="chat-messages-card card">
+        <div id="chat-messages">
+          <div class="chat-placeholder" id="chat-placeholder">
+            <div class="ph-icon">🤖</div>
+            <p>Select a model and start a conversation</p>
+            <p class="subtle-text" style="margin-top:6px">Ctrl+Enter to send · Esc to stop streaming</p>
+          </div>
+        </div>
+        <div id="chat-stats-bar" class="chat-stats-bar" style="display:none">
+          <span id="chat-msg-count">0 messages</span>
+          <span style="color:var(--text-ghost)">·</span>
+          <span>Ctrl+Enter to send</span>
+        </div>
+      </div>
+
+      <div class="card chat-input-card">
+        <div class="chat-input-row">
+          <div class="chat-textarea-wrap">
+            <textarea id="chat-input" rows="2"
+              placeholder="Type your message… (Ctrl+Enter to send)"
+              oninput="LLMHub.Chat.onInput(this)"
+              class="chat-textarea"></textarea>
+            <div class="chat-input-meta">
+              <span>Ctrl+Enter to send · Esc to stop</span>
+              <span id="chat-char-count">0 chars</span>
+            </div>
+          </div>
+          <div class="chat-actions">
+            <button id="chat-send-btn" onclick="LLMHub.Chat.send()" class="btn btn-primary" style="min-width:80px">Send</button>
+            <button id="chat-stop-btn" onclick="LLMHub.Chat.stop()" class="btn btn-danger btn-sm" style="display:none">⏹ Stop</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── CONFIGURE ──────────────────────────────────────────────────────── -->
+    <section id="panel-config" class="tab-panel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-hd-label">⚙️ Configuration</div>
+          <h1 class="panel-hd-title">Providers &amp; Settings</h1>
+          <p class="panel-hd-sub">Gérez vos providers LLM, endpoints, et les paramètres système de l'application.</p>
+        </div>
+      </div>
+      <div class="config-grid">
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Providers</h2>
+            <button class="badge-btn" onclick="LLMHub.Config.loadProviders()">↻ Refresh</button>
+          </div>
+          <div id="prov-list" class="space-y-2">
+            <p class="subtle-text">Loading…</p>
+          </div>
+
+          <div class="divider"></div>
+
+          <span class="section-title">Add Provider</span>
+          <form onsubmit="LLMHub.Config.addProvider(event)" class="space-y-3">
+            <div class="form-2col">
+              <div class="form-field">
+                <label class="form-label">Name</label>
+                <input type="text" id="prov-name" class="input" placeholder="ollama-local" required>
+              </div>
+              <div class="form-field">
+                <label class="form-label">Type</label>
+                <select id="prov-type" class="input" required>
+                  <option value="">Select type</option>
+                  <option value="ollama">Ollama</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-2col">
+              <div class="form-field">
+                <label class="form-label">Endpoint</label>
+                <input type="text" id="prov-endpoint" class="input" placeholder="localhost" required>
+              </div>
+              <div class="form-field">
+                <label class="form-label">Port</label>
+                <input type="number" id="prov-port" class="input" placeholder="11434" min="1" max="65535" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%">Add Provider</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>System Settings</h2>
+          </div>
+          <form onsubmit="LLMHub.Config.saveSettings(event)" class="space-y-3">
+            <div class="form-field">
+              <label class="form-label">Refresh Interval (seconds)</label>
+              <input type="number" id="cfg-refresh" class="input" min="1" required>
+            </div>
+            <div class="form-field">
+              <label class="form-label">Request Timeout (seconds)</label>
+              <input type="number" id="cfg-timeout" class="input" min="10" required>
+            </div>
+            <div class="form-field">
+              <label class="form-label">Log Level</label>
+              <select id="cfg-loglevel" class="input">
+                <option value="DEBUG">DEBUG</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="ERROR">ERROR</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                <input type="checkbox" id="cfg-debug" class="checkbox">
+                <span style="font-size:13px">Enable Debug Mode</span>
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%">💾 Save Settings</button>
+          </form>
+
+          <div class="divider"></div>
+
+          <span class="section-title">Export Config</span>
+          <div style="display:flex;gap:8px">
+            <button onclick="LLMHub.Config.exportJSON()" class="btn btn-secondary" style="flex:1;font-size:12px">📄 JSON</button>
+            <button onclick="LLMHub.Config.exportYAML()" class="btn btn-secondary" style="flex:1;font-size:12px">📋 YAML</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── COMMANDS ───────────────────────────────────────────────────────── -->
+    <section id="panel-commands" class="tab-panel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-hd-label">⚡ Agents NLP</div>
+          <h1 class="panel-hd-title">Commandes</h1>
+          <p class="panel-hd-sub">Exécutez des agents en langage naturel ou lancez directement un modèle disponible depuis le registre.</p>
+        </div>
+      </div>
+      <div class="commands-grid">
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Natural Language Commands</h2>
+          </div>
+          <div class="space-y-3">
+            <div style="display:flex;gap:8px">
+              <input type="text" id="cmd-input" class="input"
+                placeholder="e.g., add ollama provider on port 11435"
+                onkeydown="if(event.key==='Enter') LLMHub.Commands.execute()">
+              <button onclick="LLMHub.Commands.execute()" class="btn btn-primary" style="white-space:nowrap">⚡ Execute</button>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button onclick="LLMHub.Commands.showHelp()" class="btn btn-secondary" style="flex:1;font-size:12px">❓ Help</button>
+              <button onclick="LLMHub.Commands.clear()" class="btn btn-ghost btn-sm" style="flex:1">Clear</button>
+            </div>
+          </div>
+          <div id="cmd-response" class="cmd-response" style="display:none;margin-top:1rem"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Quick Commands</h2>
+          </div>
+          <div class="space-y-2">
+            <button class="example-cmd" onclick="LLMHub.Commands.fill('add ollama provider on port 11435')">Add provider on port 11435</button>
+            <button class="example-cmd" onclick="LLMHub.Commands.fill('remove ollama-local')">Remove ollama-local</button>
+            <button class="example-cmd" onclick="LLMHub.Commands.fill('list providers')">List all providers</button>
+            <button class="example-cmd" onclick="LLMHub.Commands.fill('test ollama-local')">Test provider availability</button>
+            <button class="example-cmd" onclick="LLMHub.Commands.fill('show configuration')">Show current configuration</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem">
+            <span class="section-title" style="margin-bottom:0">Run a Model</span>
+            <button class="badge-btn" onclick="LLMHub.Commands.loadModels()">↻</button>
+          </div>
+          <div id="cmd-model-list" class="space-y-2">
+            <p class="subtle-text">Loading models…</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── RESOURCES ─────────────────────────────────────────────────────── -->
+    <section id="panel-resources" class="tab-panel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-hd-label">📚 Registre RAG · MCP</div>
+          <h1 class="panel-hd-title">Resources</h1>
+          <p class="panel-hd-sub">Bases de connaissances (RAG) et serveurs d'outils (MCP) nommés — chacun attachable au step de votre choix dans un pipeline.</p>
+        </div>
+      </div>
+      <div class="resources-layout">
+
+        <!-- ─ RAG column ────────────────── -->
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h2>📖 Knowledge Bases (RAG)</h2>
+              <button class="btn btn-primary btn-sm"
+                onclick="document.getElementById('rag-create-panel').style.display=document.getElementById('rag-create-panel').style.display==='none'?'block':'none'">
+                + New Index
+              </button>
+            </div>
+
+            <!-- Create RAG form -->
+            <div id="rag-create-panel" style="display:none;padding:0 0 1rem">
+              <div class="divider"></div>
+              <form onsubmit="LLMHub.Resources.createRAG(event)" class="space-y-3">
+                <div class="form-2col">
+                  <div class="form-field">
+                    <label class="form-label">Name</label>
+                    <input id="rag-new-name" type="text" class="input" placeholder="My Docs" required>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">Provider</label>
+                    <input id="rag-new-provider" type="text" class="input" placeholder="ollama-local" value="ollama-local" required>
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">Embedding Model</label>
+                  <input id="rag-new-model" type="text" class="input" placeholder="nomic-embed-text" value="nomic-embed-text" required>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">Description <span style="color:var(--text-ghost)">(optional)</span></label>
+                  <input id="rag-new-desc" type="text" class="input" placeholder="What this index contains">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%">Create Index</button>
+              </form>
+            </div>
+
+            <div id="rag-list" class="space-y-2">
+              <p class="subtle-text">Loading…</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ─ MCP column ────────────────── -->
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h2>🔌 MCP Servers</h2>
+              <button class="btn btn-primary btn-sm"
+                onclick="document.getElementById('mcp-create-panel').style.display=document.getElementById('mcp-create-panel').style.display==='none'?'block':'none'">
+                + New Server
+              </button>
+            </div>
+
+            <!-- Create MCP form -->
+            <div id="mcp-create-panel" style="display:none;padding:0 0 1rem">
+              <div class="divider"></div>
+              <form onsubmit="LLMHub.Resources.createMCP(event)" class="space-y-3">
+                <div class="form-2col">
+                  <div class="form-field">
+                    <label class="form-label">Name</label>
+                    <input id="mcp-new-name" type="text" class="input" placeholder="Filesystem" required>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">Transport</label>
+                    <select id="mcp-new-transport" class="input"
+                      onchange="LLMHub.Resources.onTransportChange(this.value)">
+                      <option value="http_sse">HTTP/SSE</option>
+                      <option value="stdio">stdio</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="mcp-url-field" class="form-field">
+                  <label class="form-label">Server URL</label>
+                  <input id="mcp-new-url" type="text" class="input" placeholder="http://localhost:3000">
+                </div>
+                <div id="mcp-stdio-field" style="display:none" class="space-y-2">
+                  <div class="form-field">
+                    <label class="form-label">Command</label>
+                    <input id="mcp-new-cmd" type="text" class="input" placeholder="npx @modelcontextprotocol/server-filesystem">
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">Args <span style="color:var(--text-ghost)">(space-separated)</span></label>
+                    <input id="mcp-new-args" type="text" class="input" placeholder="/path/to/dir">
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">Description <span style="color:var(--text-ghost)">(optional)</span></label>
+                  <input id="mcp-new-desc" type="text" class="input" placeholder="What this server provides">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%">Add Server</button>
+              </form>
+            </div>
+
+            <div id="mcp-list" class="space-y-2">
+              <p class="subtle-text">Loading…</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ── PIPELINES ──────────────────────────────────────────────────────── -->
+    <section id="panel-pipelines" class="tab-panel">
+      <div class="panel-hd">
+        <div>
+          <div class="panel-hd-label">🔗 Orchestration</div>
+          <h1 class="panel-hd-title">Pipelines</h1>
+          <p class="panel-hd-sub">Construisez des boucles d'agents en cascade. Chaque step dispose de son propre modèle, RAG et MCP — répétés N fois.</p>
+        </div>
+      </div>
+      <div class="pipeline-layout">
+
+        <!-- Sidebar: saved pipelines -->
+        <aside class="card" style="min-width:0">
+          <div class="card-header">
+            <h2>Saved Pipelines</h2>
+            <button class="btn btn-primary btn-sm" onclick="LLMHub.Pipelines.newPipeline()">+ New</button>
+          </div>
+          <div id="pl-list" class="space-y-2">
+            <p class="subtle-text">Loading…</p>
+          </div>
+        </aside>
+
+        <!-- Main: builder + runner -->
+        <div class="pipeline-main">
+
+          <!-- Builder -->
+          <div class="card" id="pl-builder">
+            <div class="card-header">
+              <h2 id="pl-builder-title">New Pipeline</h2>
+              <button class="btn btn-primary btn-sm" onclick="LLMHub.Pipelines.save()">💾 Save</button>
+            </div>
+
+            <div class="form-2col" style="margin-bottom:0.75rem">
+              <div class="form-field">
+                <label class="form-label">Name</label>
+                <input type="text" id="pl-name" class="input" placeholder="My Pipeline">
+              </div>
+              <div class="form-field">
+                <label class="form-label">Loop Count <span style="color:var(--text-ghost)">(1 = run once)</span></label>
+                <input type="number" id="pl-loops" class="input" value="1" min="1" max="20">
+              </div>
+            </div>
+            <div class="form-field" style="margin-bottom:1rem">
+              <label class="form-label">Description <span style="color:var(--text-ghost)">(optional)</span></label>
+              <input type="text" id="pl-desc" class="input" placeholder="What does this pipeline do?">
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+              <span class="section-title" style="margin-bottom:0">Steps</span>
+              <button class="btn btn-secondary btn-sm" onclick="LLMHub.Pipelines.addStep()">+ Add Step</button>
+            </div>
+            <div id="pl-steps" class="space-y-2">
+              <p class="subtle-text" style="text-align:center;padding:1rem 0">No steps yet — click "Add Step" to begin</p>
+            </div>
+          </div>
+
+          <!-- Runner -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Run</h2>
+              <button class="badge-btn" onclick="LLMHub.Pipelines.clearLog()">🗑 Clear</button>
+            </div>
+            <div class="pl-run-row">
+              <textarea id="pl-input" class="input chat-textarea" rows="2"
+                placeholder="Enter the initial input for the pipeline…"></textarea>
+              <button id="pl-run-btn" class="btn btn-primary" onclick="LLMHub.Pipelines.run()">▶ Run</button>
+              <button id="pl-stop-btn" class="btn btn-danger" onclick="LLMHub.Pipelines.stopRun()" style="display:none">⏹ Stop</button>
+            </div>
+            <div id="pl-log" class="pl-log">
+              <p class="subtle-text" style="text-align:center;padding:1.5rem">Run output will appear here</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ═══ TOASTS ═══════════════════════════════════════════════════════════ -->
+  <div id="toasts"></div>
+
+  <!-- ═══ APPLICATION MODULE ═══════════════════════════════════════════════ -->
+  <script>
+  'use strict';
+
+  /**
+   * LLMHub — Radically modular frontend.
+   *
+   * Architecture: single IIFE containing named sub-modules.
+   * Each module owns its own state mutations and DOM scope.
+   * Modules communicate through the shared `state` object and
+   * the public API surface returned at the end.
+   *
+   * Sub-modules:
+   *   API      — fetch wrappers (GET / POST / DELETE / stream)
+   *   Toast    — non-blocking toast notification system
+   *   Router   — tab switching + per-tab lifecycle hooks
+   *   Dashboard— provider/model overview + auto-refresh
+   *   Chat     — full streaming chat with markdown rendering
+   *   Config   — provider & system-settings management
+   *   Commands — NLP command execution
+   */
+  const LLMHub = (() => {
+
+    // ── Shared state ────────────────────────────────────────────────────
+    const state = {
+      currentTab: 'home',
+      dashboard: { autoRefresh: true, timer: null },
+      chat: {
+        history: [],
+        streaming: false,
+        abortCtrl: null,
+        sysPromptApplied: false,
+      },
+      pipelines: {
+        list: [],
+        current: null,
+        models: [],
+        running: false,
+        runAbort: null,
+        expandedStep: null,
+      },
+      resources: {
+        ragIndexes: [],
+        mcpServers: [],
+      },
+    };
+
+    // ── Utilities ────────────────────────────────────────────────────────
+    /** XSS-safe HTML escaping for all user/server-provided strings. */
+    function escHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /** Trigger a file download from an in-memory string. */
+    function _download(content, filename, mimeType) {
+      const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    /** Generates a short random id (8 chars). */
+    function _genId() { return Math.random().toString(36).slice(2, 10); }
+
+    /** Step accent colours, cycling by index. */
+    const STEP_COLORS = ['#6366f1','#10b981','#f59e0b','#f43f5e','#8b5cf6','#06b6d4','#ec4899','#14b8a6'];
+
+    /** Format bytes as human-readable string. */
+    function _fmtBytes(n) {
+      if (!n) return '';
+      if (n < 1024)    return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      return (n / 1048576).toFixed(1) + ' MB';
+    }
+
+    /**
+     * Minimal YAML serializer for plain config objects.
+     * Handles string / number / boolean / null / array / object recursively.
+     * No external dependency required.
+     */
+    function _toYaml(val, depth = 0) {
+      const pad = '  '.repeat(depth);
+      if (val === null || val === undefined) return 'null';
+      if (typeof val === 'boolean') return val ? 'true' : 'false';
+      if (typeof val === 'number') return String(val);
+      if (typeof val === 'string') {
+        return /[:#{}[\],&*?|<>=!%@`\n\r]/.test(val)
+          ? `"${val.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : val;
+      }
+      if (Array.isArray(val)) {
+        if (!val.length) return '[]';
+        return val.map(item => `\n${pad}- ${_toYaml(item, depth + 1).trimStart()}`).join('');
+      }
+      if (typeof val === 'object') {
+        return Object.entries(val).map(([k, v]) => {
+          const rendered = _toYaml(v, depth + 1);
+          if (typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length) {
+            return `${pad}${k}:\n${rendered}`;
+          }
+          if (Array.isArray(v) && v.length) return `${pad}${k}:${rendered}`;
+          return `${pad}${k}: ${rendered}`;
+        }).join('\n');
+      }
+      return String(val);
+    }
+
+    // ── API layer ────────────────────────────────────────────────────────
+    const API = {
+      async get(path) {
+        const res = await fetch(path);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      },
+
+      async post(path, data) {
+        const res = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        return res.json();
+      },
+
+      async delete_(path) {
+        const res = await fetch(path, { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      },
+
+      /** Returns raw Response — caller owns the ReadableStream. */
+      stream(path, data, signal) {
+        return fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+          signal,
+        });
+      },
+    };
+
+    // ── Toast notifications ──────────────────────────────────────────────
+    const Toast = {
+      show(message, type = 'info', duration = 3500) {
+        const container = document.getElementById('toasts');
+        if (!container) return;
+        const icons = { success: '✓', error: '✗', warning: '⚠', info: 'ℹ' };
+        const el = document.createElement('div');
+        el.className = `toast toast-${type}`;
+        el.innerHTML = `<span class="toast-icon">${icons[type] ?? 'ℹ'}</span><span>${escHtml(message)}</span>`;
+        container.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        setTimeout(() => {
+          el.classList.remove('show');
+          setTimeout(() => el.remove(), 300);
+        }, duration);
+      },
+    };
+
+    // ── Router ───────────────────────────────────────────────────────────
+    const Router = {
+      navigate(tab, event) {
+        state.currentTab = tab;
+        // Update nav button states
+        document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+        if (event?.currentTarget) {
+          event.currentTarget.classList.add('active');
+        } else {
+          document.querySelectorAll('.nav-tab').forEach(b => {
+            if (b.dataset.tab === tab) b.classList.add('active');
+          });
+        }
+        // Switch panels
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        document.getElementById(`panel-${tab}`)?.classList.add('active');
+        // Per-tab lifecycle hooks
+        if (tab === 'config')    Config.load();
+        if (tab === 'chat')      Chat.loadModels();
+        if (tab === 'commands')  Commands.loadModels();
+        if (tab === 'resources') Resources.init();
+        if (tab === 'pipelines') Pipelines.init();
+        if (tab === 'dashboard') Dashboard.update();
+      },
+    };
+
+    // ── Dashboard ────────────────────────────────────────────────────────
+    const Dashboard = {
+      async update() {
+        _setNavStatus('checking', 'Scanning…');
+        try {
+          const data = await API.get('/api/scan');
+          Dashboard._render(data);
+          const online = data.providers.filter(p => p.status === 'Online').length;
+          const total  = data.providers.length;
+          if (total === 0)      _setNavStatus('idle',    'No providers');
+          else if (online > 0)  _setNavStatus('online',  `${online}/${total} online`);
+          else                  _setNavStatus('offline', 'All offline');
+        } catch (e) {
+          _setNavStatus('offline', 'Scan failed');
+          console.error('Dashboard.update error:', e);
+        }
+      },
+
+      _render(data) {
+        const online = data.providers.filter(p => p.status === 'Online').length;
+
+        // Stat cards
+        document.getElementById('stat-providers').textContent = `${online}/${data.providers.length}`;
+        document.getElementById('stat-models').textContent    = data.models.length;
+        const statusEl = document.getElementById('stat-status');
+        if (!data.providers.length) {
+          statusEl.textContent = 'No Providers'; statusEl.style.color = 'var(--text-dim)';
+        } else if (online > 0) {
+          statusEl.textContent = 'Running';  statusEl.style.color = 'var(--success)';
+        } else {
+          statusEl.textContent = 'Offline';  statusEl.style.color = 'var(--error)';
+        }
+
+        // Providers
+        const provEl = document.getElementById('dash-providers');
+        if (!data.providers.length) {
+          provEl.innerHTML = '<p class="subtle-text" style="padding:4px 0">No providers configured — go to Configure to add one.</p>';
+        } else {
+          provEl.innerHTML = data.providers.map(p => {
+            const cls    = p.status === 'Online' ? 'online' : p.status === 'Error' ? 'error' : 'offline';
+            const dotCls = p.status === 'Online' ? 'dot-online' : 'dot-offline';
+            return `
+              <div class="provider-card ${cls}">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="dot ${dotCls}"></span>
+                  <div>
+                    <div style="font-size:13px;font-weight:500">${escHtml(p.name)}</div>
+                    <div class="subtle-text">${escHtml(p.endpoint)}:${p.port ?? ''}</div>
+                  </div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-size:11px;color:var(--text-dim)">${escHtml(p.status)}</div>
+                  <div style="font-size:13px;font-weight:600;color:var(--accent)">${p.count} model${p.count !== 1 ? 's' : ''}</div>
+                </div>
+              </div>`;
+          }).join('');
+        }
+
+        // Models
+        const modEl    = document.getElementById('dash-models');
+        const countEl  = document.getElementById('dash-model-count');
+        countEl.textContent = data.models.length ? `${data.models.length} models` : '';
+        if (!data.models.length) {
+          modEl.innerHTML = '<li class="model-row"><span class="subtle-text">No models found — ensure providers are online.</span></li>';
+        } else {
+          modEl.innerHTML = data.models.map(m => {
+            // Double-stringify so openWith() can JSON.parse its argument safely.
+            const payload = JSON.stringify(JSON.stringify({ provider: m.provider_key, model: m.id }));
+            return `
+              <li class="model-row">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div class="model-icon">🧠</div>
+                  <div>
+                    <div style="font-size:13px;font-weight:500;font-family:monospace">${escHtml(m.id)}</div>
+                    <div class="subtle-text">${escHtml(m.provider)}</div>
+                  </div>
+                </div>
+                <button class="chat-link-btn" onclick="LLMHub.Chat.openWith(${escHtml(payload)})">Chat →</button>
+              </li>`;
+          }).join('');
+        }
+      },
+
+      startAutoRefresh() {
+        if (state.dashboard.timer) return;
+        state.dashboard.timer = setInterval(() => Dashboard.update(), 8000);
+      },
+
+      stopAutoRefresh() {
+        clearInterval(state.dashboard.timer);
+        state.dashboard.timer = null;
+      },
+
+      toggleAutoRefresh() {
+        state.dashboard.autoRefresh = !state.dashboard.autoRefresh;
+        const btn = document.getElementById('btn-autorefresh');
+        if (state.dashboard.autoRefresh) {
+          Dashboard.startAutoRefresh();
+          btn.textContent = '⏸ Auto-refresh';
+          btn.classList.add('active');
+        } else {
+          Dashboard.stopAutoRefresh();
+          btn.textContent = '▶ Auto-refresh';
+          btn.classList.remove('active');
+        }
+      },
+    };
+
+    // ── Chat ─────────────────────────────────────────────────────────────
+    const Chat = {
+      async loadModels() {
+        try {
+          const data   = await API.get('/api/scan');
+          const select = document.getElementById('chat-model-select');
+          const prev   = select.value;
+          select.innerHTML = '<option value="">— Select a model —</option>';
+          if (!data.models.length) {
+            const opt = document.createElement('option');
+            opt.disabled = true;
+            opt.textContent = 'No models available — check providers';
+            select.appendChild(opt);
+          } else {
+            data.models.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value       = JSON.stringify({ provider: m.provider_key, model: m.id });
+              opt.textContent = `${m.id}  (${m.provider})`;
+              select.appendChild(opt);
+            });
+            if (prev) select.value = prev;
+          }
+        } catch (e) {
+          console.error('Chat.loadModels error:', e);
+        }
+      },
+
+      /** Pre-select a model and navigate to the chat panel. */
+      openWith(jsonStr) {
+        const { provider, model } = JSON.parse(jsonStr);
+        Router.navigate('chat');
+        Chat.loadModels().then(() => {
+          const select = document.getElementById('chat-model-select');
+          const target = JSON.stringify({ provider, model });
+          for (const opt of select.options) {
+            if (opt.value === target) { select.value = target; break; }
+          }
+          document.getElementById('chat-input').focus();
+        });
+      },
+
+      clear() {
+        state.chat.history          = [];
+        state.chat.sysPromptApplied = false;
+        document.getElementById('chat-messages').innerHTML = `
+          <div class="chat-placeholder" id="chat-placeholder">
+            <div class="ph-icon">🤖</div>
+            <p>Select a model and start a conversation</p>
+            <p class="subtle-text" style="margin-top:6px">Ctrl+Enter to send · Esc to stop streaming</p>
+          </div>`;
+        const bar = document.getElementById('chat-stats-bar');
+        if (bar) bar.style.display = 'none';
+      },
+
+      stop() {
+        if (state.chat.abortCtrl) state.chat.abortCtrl.abort();
+      },
+
+      onInput(el) {
+        el.style.height = 'auto';
+        el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+        document.getElementById('chat-char-count').textContent = el.value.length + ' chars';
+      },
+
+      async send() {
+        if (state.chat.streaming) return;
+
+        const input    = document.getElementById('chat-input');
+        const userText = input.value.trim();
+        if (!userText) return;
+
+        const selectEl = document.getElementById('chat-model-select');
+        if (!selectEl.value) {
+          selectEl.focus();
+          selectEl.style.boxShadow   = '0 0 0 3px rgba(244,63,94,0.25)';
+          selectEl.style.borderColor = 'rgba(244,63,94,0.6)';
+          setTimeout(() => { selectEl.style.boxShadow = ''; selectEl.style.borderColor = ''; }, 1500);
+          Toast.show('Please select a model first', 'warning');
+          return;
+        }
+
+        const { provider, model } = JSON.parse(selectEl.value);
+        const sysPrompt = document.getElementById('chat-system-prompt').value.trim();
+        const messages  = [];
+        if (sysPrompt && !state.chat.sysPromptApplied) {
+          messages.push({ role: 'system', content: sysPrompt });
+          state.chat.sysPromptApplied = true;
+        }
+        state.chat.history.push({ role: 'user', content: userText });
+        const payload = [...messages, ...state.chat.history];
+
+        input.value = '';
+        input.style.height = 'auto';
+        document.getElementById('chat-char-count').textContent = '0 chars';
+
+        Chat._appendUserBubble(userText);
+        const msgEl = Chat._appendAssistantBubble();
+
+        // Enter streaming state
+        state.chat.streaming = true;
+        state.chat.abortCtrl = new AbortController();
+        const sendBtn = document.getElementById('chat-send-btn');
+        const stopBtn = document.getElementById('chat-stop-btn');
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<span style="animation:blink 1.2s infinite">⋯</span>';
+        stopBtn.style.display = '';
+
+        let fullResponse = '';
+        const t0 = Date.now();
+
+        try {
+          const res = await API.stream(
+            '/api/chat/stream',
+            { provider, model, messages: payload },
+            state.chat.abortCtrl.signal,
+          );
+
+          const reader  = res.body.getReader();
+          const decoder = new TextDecoder();
+          const container = document.getElementById('chat-messages');
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const raw = decoder.decode(value, { stream: true });
+            for (const line of raw.split('\n')) {
+              if (!line.startsWith('data: ')) continue;
+              try {
+                const evt = JSON.parse(line.slice(6));
+                if (evt.content) {
+                  fullResponse += evt.content;
+                  // Display raw text during streaming; markdown renders on completion
+                  msgEl.textContent = fullResponse;
+                  container.scrollTop = container.scrollHeight;
+                }
+                if (evt.error) {
+                  msgEl.innerHTML = `<span style="color:var(--error)">⚠ ${escHtml(evt.error)}</span>`;
+                }
+              } catch (_) { /* ignore malformed SSE lines */ }
+            }
+          }
+        } catch (e) {
+          if (e.name !== 'AbortError') {
+            msgEl.innerHTML = `<span style="color:var(--error)">⚠ ${escHtml(e.message)}</span>`;
+          }
+        }
+
+        const elapsed = Date.now() - t0;
+
+        if (fullResponse) {
+          state.chat.history.push({ role: 'assistant', content: fullResponse });
+          Chat._finalizeBubble(msgEl, fullResponse, elapsed);
+        } else if (!msgEl.querySelector('[style*="color:var(--error)"]')) {
+          msgEl.innerHTML = '<span style="color:var(--text-ghost);font-style:italic">Generation stopped.</span>';
+        }
+
+        // Exit streaming state
+        state.chat.streaming = false;
+        state.chat.abortCtrl = null;
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = 'Send';
+        stopBtn.style.display = 'none';
+        Chat._updateStats();
+      },
+
+      _appendUserBubble(text) {
+        const ph = document.getElementById('chat-placeholder');
+        if (ph) ph.remove();
+        const container = document.getElementById('chat-messages');
+        const row = document.createElement('div');
+        row.className = 'bubble-row user';
+        row.innerHTML = `
+          <div class="bubble-avatar">U</div>
+          <div class="bubble-content">${escHtml(text)}</div>`;
+        container.appendChild(row);
+        container.scrollTop = container.scrollHeight;
+      },
+
+      _appendAssistantBubble() {
+        const container = document.getElementById('chat-messages');
+        const row = document.createElement('div');
+        row.className = 'bubble-row assistant';
+        row.innerHTML = `
+          <div class="bubble-avatar">🤖</div>
+          <div class="bubble-content bubble-streaming">
+            <span style="color:var(--text-ghost);animation:blink 1.2s infinite">Generating…</span>
+          </div>`;
+        container.appendChild(row);
+        container.scrollTop = container.scrollHeight;
+        return row.querySelector('.bubble-content');
+      },
+
+      _finalizeBubble(el, text, elapsedMs) {
+        el.classList.remove('bubble-streaming');
+        Chat._renderMarkdown(el, text);
+        const words = text.trim().split(/\s+/).filter(Boolean).length;
+        const meta  = document.createElement('div');
+        meta.className = 'bubble-meta';
+        meta.innerHTML = `
+          <span>${(elapsedMs / 1000).toFixed(1)}s · ${words} word${words !== 1 ? 's' : ''}</span>
+          <button class="copy-msg-btn">📋 Copy</button>`;
+        // Use event listener (not inline onclick) to avoid HTML injection via text content
+        meta.querySelector('.copy-msg-btn').addEventListener('click', function () {
+          navigator.clipboard.writeText(text).then(() => {
+            this.textContent = '✓ Copied';
+            setTimeout(() => { this.textContent = '📋 Copy'; }, 1500);
+          });
+        });
+        el.appendChild(meta);
+      },
+
+      _renderMarkdown(el, text) {
+        el.classList.add('md-content');
+        el.innerHTML = window.marked ? marked.parse(text) : escHtml(text).replace(/\n/g, '<br>');
+        el.querySelectorAll('pre').forEach(pre => {
+          pre.style.position = 'relative';
+          const btn = document.createElement('button');
+          btn.className   = 'code-copy-btn';
+          btn.textContent = 'copy';
+          btn.addEventListener('click', () => {
+            const code = pre.querySelector('code') || pre;
+            navigator.clipboard.writeText(code.innerText).then(() => {
+              btn.textContent = '✓';
+              setTimeout(() => { btn.textContent = 'copy'; }, 1500);
+            });
+          });
+          pre.appendChild(btn);
+        });
+        if (window.hljs) el.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+      },
+
+      _updateStats() {
+        const bar = document.getElementById('chat-stats-bar');
+        if (!bar) return;
+        bar.style.display = 'flex';
+        const n = state.chat.history.filter(m => m.role === 'user').length;
+        document.getElementById('chat-msg-count').textContent =
+          `${n} message${n !== 1 ? 's' : ''} in context`;
+      },
+    };
+
+    // ── Config ───────────────────────────────────────────────────────────
+    const Config = {
+      async load() {
+        await Promise.all([Config.loadProviders(), Config.loadSettings()]);
+      },
+
+      async loadProviders() {
+        const list = document.getElementById('prov-list');
+        list.innerHTML = '<p class="subtle-text">Loading…</p>';
+        try {
+          const data = await API.get('/api/providers');
+          if (!data.providers.length) {
+            list.innerHTML = '<p class="subtle-text" style="padding:4px 0">No providers configured.</p>';
+          } else {
+            list.innerHTML = data.providers.map(p => `
+              <div class="prov-item">
+                <div>
+                  <div class="prov-name">${escHtml(p.name)}</div>
+                  <div class="prov-meta">${escHtml(p.type)} · ${escHtml(p.endpoint)}:${p.port ?? ''}</div>
+                </div>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-sm btn-secondary" onclick="LLMHub.Config.testProvider('${escHtml(p.name)}')">Test</button>
+                  <button class="btn btn-sm btn-danger"    onclick="LLMHub.Config.deleteProvider('${escHtml(p.name)}')">Delete</button>
+                </div>
+              </div>`).join('');
+          }
+        } catch (e) {
+          list.innerHTML = `<p style="color:var(--error);font-size:12px">Failed to load providers</p>`;
+          Toast.show('Failed to load providers: ' + e.message, 'error');
+        }
+      },
+
+      async loadSettings() {
+        try {
+          const cfg = await API.get('/api/config');
+          document.getElementById('cfg-refresh').value  = cfg.system.refresh_interval;
+          document.getElementById('cfg-timeout').value  = cfg.system.request_timeout;
+          document.getElementById('cfg-loglevel').value = cfg.system.log_level;
+          document.getElementById('cfg-debug').checked  = cfg.system.enable_debug;
+        } catch (e) {
+          Toast.show('Failed to load settings: ' + e.message, 'error');
+        }
+      },
+
+      async addProvider(e) {
+        e.preventDefault();
+        const btn = e.target.querySelector('[type=submit]');
+        btn.disabled = true; btn.textContent = 'Adding…';
+        try {
+          await API.post('/api/providers/add', {
+            name:         document.getElementById('prov-name').value.trim(),
+            type:         document.getElementById('prov-type').value,
+            enabled:      true,
+            endpoint:     document.getElementById('prov-endpoint').value.trim(),
+            port:         parseInt(document.getElementById('prov-port').value, 10),
+            timeout:      30,
+            max_retries:  3,
+            retry_delay:  1.0,
+            verify_ssl:   true,
+            models:       [],
+            custom_config: {},
+          });
+          Toast.show('Provider added successfully', 'success');
+          e.target.reset();
+          Config.loadProviders();
+          setTimeout(() => Dashboard.update(), 600);
+        } catch (err) {
+          Toast.show('Failed to add provider: ' + err.message, 'error');
+        } finally {
+          btn.disabled = false; btn.textContent = 'Add Provider';
+        }
+      },
+
+      async deleteProvider(name) {
+        if (!confirm(`Delete provider "${name}"? This cannot be undone.`)) return;
+        try {
+          await API.delete_(`/api/providers/${encodeURIComponent(name)}`);
+          Toast.show(`Provider "${name}" deleted`, 'success');
+          Config.loadProviders();
+          setTimeout(() => Dashboard.update(), 600);
+        } catch (err) {
+          Toast.show('Delete failed: ' + err.message, 'error');
+        }
+      },
+
+      async testProvider(name) {
+        Toast.show(`Testing ${name}…`, 'info', 2000);
+        try {
+          const data = await API.post('/api/providers/test', { provider_name: name });
+          if (data.success) {
+            Toast.show(`${name}: Online · ${data.models_count} model${data.models_count !== 1 ? 's' : ''}`, 'success', 4000);
+          } else {
+            Toast.show(`${name}: ${data.message}`, 'error', 4000);
+          }
+        } catch (err) {
+          Toast.show('Test failed: ' + err.message, 'error');
+        }
+      },
+
+      async saveSettings(e) {
+        e.preventDefault();
+        const btn = e.target.querySelector('[type=submit]');
+        btn.disabled = true; btn.textContent = 'Saving…';
+        try {
+          const cfg = await API.get('/api/config');
+          cfg.system.refresh_interval = parseInt(document.getElementById('cfg-refresh').value, 10);
+          cfg.system.request_timeout  = parseInt(document.getElementById('cfg-timeout').value, 10);
+          cfg.system.log_level        = document.getElementById('cfg-loglevel').value;
+          cfg.system.enable_debug     = document.getElementById('cfg-debug').checked;
+          await API.post('/api/config/save', cfg);
+          Toast.show('Settings saved', 'success');
+        } catch (err) {
+          Toast.show('Save failed: ' + err.message, 'error');
+        } finally {
+          btn.disabled = false; btn.textContent = '💾 Save Settings';
+        }
+      },
+
+      async exportJSON() {
+        try {
+          const cfg = await API.get('/api/config');
+          _download(JSON.stringify(cfg, null, 2), 'llm-hub-config.json', 'application/json');
+          Toast.show('Exported as JSON', 'success');
+        } catch (err) { Toast.show('Export failed: ' + err.message, 'error'); }
+      },
+
+      async exportYAML() {
+        try {
+          const cfg  = await API.get('/api/config');
+          const yaml = _toYaml(cfg);
+          _download(yaml, 'llm-hub-config.yaml', 'text/yaml');
+          Toast.show('Exported as YAML', 'success');
+        } catch (err) { Toast.show('Export failed: ' + err.message, 'error'); }
+      },
+    };
+
+    // ── Commands ─────────────────────────────────────────────────────────
+    const Commands = {
+      async loadModels() {
+        const list = document.getElementById('cmd-model-list');
+        try {
+          const data = await API.get('/api/scan');
+          if (!data.models.length) {
+            list.innerHTML = '<p class="subtle-text">No models available</p>';
+          } else {
+            list.innerHTML = data.models.map(m => {
+              const payload = JSON.stringify(JSON.stringify({ provider: m.provider_key, model: m.id }));
+              return `
+                <button class="cmd-model-btn" onclick="LLMHub.Chat.openWith(${escHtml(payload)})">
+                  <span style="font-family:monospace;font-size:12px">${escHtml(m.id)}</span>
+                  <span style="color:var(--text-ghost);font-size:11px">→ Chat</span>
+                </button>`;
+            }).join('');
+          }
+        } catch (e) {
+          list.innerHTML = '<p class="subtle-text" style="color:var(--error)">Failed to load</p>';
+        }
+      },
+
+      async execute() {
+        const input = document.getElementById('cmd-input');
+        const cmd   = input.value.trim();
+        if (!cmd) return;
+
+        const resp = document.getElementById('cmd-response');
+        resp.innerHTML   = '<span class="subtle-text">Executing…</span>';
+        resp.style.display = 'block';
+
+        try {
+          const data  = await API.post('/api/command', { command: cmd });
+          const badge = data.intent
+            ? `<span class="intent-badge">${escHtml(data.intent)}</span>` : '';
+          resp.innerHTML = `
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+              <span style="font-weight:600;font-size:13px;color:${data.success ? 'var(--success)' : 'var(--error)'}">
+                ${data.success ? '✓' : '✗'} ${data.success ? 'Executed' : 'Failed'}
+              </span>
+              ${badge}
+            </div>
+            <p style="font-size:13px;color:var(--text-dim);white-space:pre-wrap">${escHtml(data.message)}</p>`;
+          if (data.success) {
+            Toast.show(data.message.split('\n')[0].slice(0, 80), 'success');
+            Dashboard.update();
+          } else {
+            Toast.show(data.message.slice(0, 80), 'error');
+          }
+        } catch (err) {
+          resp.innerHTML = `<span style="color:var(--error);font-size:13px">Error: ${escHtml(err.message)}</span>`;
+          Toast.show('Command failed: ' + err.message, 'error');
+        }
+      },
+
+      clear() {
+        document.getElementById('cmd-response').style.display = 'none';
+        document.getElementById('cmd-input').value = '';
+        document.getElementById('cmd-input').focus();
+      },
+
+      fill(text) {
+        document.getElementById('cmd-input').value = text;
+        document.getElementById('cmd-input').focus();
+      },
+
+      async showHelp() {
+        const resp = document.getElementById('cmd-response');
+        resp.innerHTML   = '<span class="subtle-text">Loading help…</span>';
+        resp.style.display = 'block';
+        try {
+          const data = await API.get('/api/command/help');
+          resp.innerHTML = `<p style="font-size:13px;color:var(--text-dim);white-space:pre-wrap">${escHtml(data.message)}</p>`;
+        } catch (err) {
+          resp.innerHTML = `<span style="color:var(--error);font-size:13px">Failed to load help</span>`;
+        }
+      },
+    };
+
+    // ── Pipelines ─────────────────────────────────────────────────────────
+    /**
+     * Pipelines module — radically-modular agent loop builder.
+     *
+     * State lives in state.pipelines (shared parent closure).
+     * Each step runs one model; its output feeds the next step's input.
+     * loop_count > 1 repeats the full chain N times.
+     *
+     * Public surface: init, newPipeline, loadIntoBuilder, addStep,
+     *   removeStep, moveStep, toggleStep, save, deletePipeline,
+     *   run, runSaved, stopRun, clearLog, loadList
+     */
+    const Pipelines = {
+
+      // Called by Router when the Pipelines tab becomes active
+      async init() {
+        await Promise.all([
+          Pipelines._loadModels(),
+          Pipelines.loadList(),
+          Resources.loadRAG().catch(() => {}),
+          Resources.loadMCP().catch(() => {}),
+        ]);
+        if (!state.pipelines.current) Pipelines.newPipeline();
+      },
+
+      // ── Data ────────────────────────────────────────────────────────────
+
+      async _loadModels() {
+        try {
+          const data = await API.get('/api/scan');
+          state.pipelines.models = data.models || [];
+        } catch (_) {
+          state.pipelines.models = [];
+        }
+      },
+
+      async loadList() {
+        const listEl = document.getElementById('pl-list');
+        try {
+          const data = await API.get('/api/pipelines');
+          state.pipelines.list = data.pipelines || [];
+          Pipelines._renderList();
+        } catch (e) {
+          if (listEl) listEl.innerHTML = '<p class="subtle-text" style="color:var(--error)">Failed to load</p>';
+        }
+      },
+
+      // ── Builder helpers ─────────────────────────────────────────────────
+
+      _blankPipeline() {
+        return {
+          id: _genId() + _genId(),
+          name: 'New Pipeline',
+          description: '',
+          steps: [],
+          loop_count: 1,
+          created_at: new Date().toISOString(),
+        };
+      },
+
+      _blankStep() {
+        const m = state.pipelines.models[0] || { provider_key: '', id: '' };
+        return {
+          id: _genId(),
+          name: 'Step',
+          provider: m.provider_key,
+          model: m.id,
+          system_prompt: 'You are a helpful assistant.',
+          temperature: 0.7,
+          max_tokens: 2048,
+          pass_full_history: false,
+          rag_indexes: [],
+          mcp_servers: [],
+        };
+      },
+
+      /** Flush all editable DOM fields back into state.pipelines.current. */
+      _readFields() {
+        const pl = state.pipelines.current;
+        if (!pl) return;
+        pl.name        = document.getElementById('pl-name')?.value.trim() || 'New Pipeline';
+        pl.description = document.getElementById('pl-desc')?.value.trim() || '';
+        pl.loop_count  = parseInt(document.getElementById('pl-loops')?.value, 10) || 1;
+
+        pl.steps.forEach(step => {
+          const q = (field) =>
+            document.querySelector(`.step-field[data-step="${step.id}"][data-field="${field}"]`);
+
+          const nameEl  = q('name');
+          const modelEl = q('model_select');
+          const sysEl   = q('system_prompt');
+          const tempEl  = q('temperature');
+          const maxtEl  = q('max_tokens');
+          const histEl  = q('pass_full_history');
+
+          if (nameEl)  step.name           = nameEl.value;
+          if (sysEl)   step.system_prompt  = sysEl.value;
+          if (tempEl)  step.temperature    = parseFloat(tempEl.value) || 0.7;
+          if (maxtEl)  step.max_tokens     = parseInt(maxtEl.value, 10) || 2048;
+          if (histEl)  step.pass_full_history = histEl.checked;
+          if (modelEl && modelEl.value) {
+            try {
+              const { provider, model } = JSON.parse(modelEl.value);
+              step.provider = provider;
+              step.model    = model;
+            } catch (_) {}
+          }
+          // Resource attachments
+          step.rag_indexes = Array.from(
+            document.querySelectorAll(
+              `.step-res-check[data-step="${step.id}"][data-rtype="rag"]:checked`
+            )
+          ).map(el => el.dataset.rid);
+          step.mcp_servers = Array.from(
+            document.querySelectorAll(
+              `.step-res-check[data-step="${step.id}"][data-rtype="mcp"]:checked`
+            )
+          ).map(el => el.dataset.rid);
+        });
+      },
+
+      // ── Rendering ───────────────────────────────────────────────────────
+
+      _renderList() {
+        const listEl = document.getElementById('pl-list');
+        if (!listEl) return;
+        const list = state.pipelines.list;
+        if (!list.length) {
+          listEl.innerHTML = '<p class="subtle-text">No saved pipelines yet.</p>';
+          return;
+        }
+        const currentId = state.pipelines.current?.id;
+        listEl.innerHTML = list.map(p => {
+          const cls      = p.id === currentId ? ' active' : '';
+          const steps    = p.steps?.length ?? 0;
+          const loopInfo = p.loop_count > 1 ? `${p.loop_count}\u00d7 loop` : '1\u00d7 run';
+          const pJson    = escHtml(JSON.stringify(p));
+          return `
+            <div class="pl-list-item${cls}"
+                 onclick="LLMHub.Pipelines.loadIntoBuilder(${pJson})">
+              <div class="pl-list-info">
+                <div class="pl-list-name">${escHtml(p.name)}</div>
+                <div class="pl-list-meta">${steps} step${steps !== 1 ? 's' : ''} \u00b7 ${loopInfo}</div>
+              </div>
+              <div style="display:flex;gap:3px;flex-shrink:0" onclick="event.stopPropagation()">
+                <button class="icon-btn" title="Load & run"
+                  onclick="LLMHub.Pipelines.loadIntoBuilder(${pJson})">&#9998;</button>
+                <button class="icon-btn" title="Delete"
+                  style="color:var(--error)"
+                  onclick="LLMHub.Pipelines.deletePipeline('${escHtml(p.id)}')">&#215;</button>
+              </div>
+            </div>`;
+        }).join('');
+      },
+
+      _modelOptions(selectedModel) {
+        if (!state.pipelines.models.length)
+          return '<option value="">No models available \u2014 check providers</option>';
+        return state.pipelines.models.map(m => {
+          const val = JSON.stringify({ provider: m.provider_key, model: m.id });
+          const sel = m.id === selectedModel ? 'selected' : '';
+          return `<option value="${escHtml(val)}" ${sel}>${escHtml(m.id)} (${escHtml(m.provider)})</option>`;
+        }).join('');
+      },
+
+      _stepCard(step, idx) {
+        const color    = STEP_COLORS[idx % STEP_COLORS.length];
+        const expanded = state.pipelines.expandedStep === step.id;
+        const totalSteps = state.pipelines.current?.steps.length ?? 0;
+        const sid      = escHtml(step.id);
+        return `
+          <div class="pl-step-card" id="step-${sid}">
+            <div class="pl-step-header" onclick="LLMHub.Pipelines.toggleStep('${sid}')">
+              <span class="pl-step-num" style="background:${color}">${idx + 1}</span>
+              <span class="pl-step-name">${escHtml(step.name || 'Step ' + (idx + 1))}</span>
+              <span class="pl-step-badge">${escHtml(step.model || '\u2014')}</span>
+              <div class="pl-step-actions" onclick="event.stopPropagation()">
+                ${idx > 0
+                  ? `<button class="icon-btn" title="Move up"
+                       onclick="LLMHub.Pipelines.moveStep('${sid}',-1)">\u2191</button>` : ''}
+                ${idx < totalSteps - 1
+                  ? `<button class="icon-btn" title="Move down"
+                       onclick="LLMHub.Pipelines.moveStep('${sid}',1)">\u2193</button>` : ''}
+                <button class="icon-btn" title="Remove step"
+                  style="color:var(--error)"
+                  onclick="LLMHub.Pipelines.removeStep('${sid}')">\u00d7</button>
+              </div>
+            </div>
+            <div class="pl-step-body" id="step-body-${sid}"
+                 style="display:${expanded ? 'block' : 'none'}">
+              <div class="form-2col" style="margin-bottom:0.75rem">
+                <div class="form-field">
+                  <label class="form-label">Step Name</label>
+                  <input type="text" class="input step-field"
+                    data-step="${sid}" data-field="name"
+                    value="${escHtml(step.name)}" placeholder="e.g. Researcher">
+                </div>
+                <div class="form-field">
+                  <label class="form-label">Model</label>
+                  <select class="input step-field" data-step="${sid}" data-field="model_select">
+                    ${Pipelines._modelOptions(step.model)}
+                  </select>
+                </div>
+              </div>
+              <div class="form-field" style="margin-bottom:0.75rem">
+                <label class="form-label">System Prompt</label>
+                <textarea rows="3" class="input step-field"
+                  data-step="${sid}" data-field="system_prompt"
+                  style="font-family:monospace;font-size:12px">${escHtml(step.system_prompt)}</textarea>
+              </div>
+              <div class="form-2col" style="margin-bottom:0.75rem">
+                <div class="form-field">
+                  <label class="form-label">Temperature</label>
+                  <input type="number" class="input step-field"
+                    data-step="${sid}" data-field="temperature"
+                    value="${step.temperature}" step="0.1" min="0" max="2">
+                </div>
+                <div class="form-field">
+                  <label class="form-label">Max Tokens</label>
+                  <input type="number" class="input step-field"
+                    data-step="${sid}" data-field="max_tokens"
+                    value="${step.max_tokens}" min="1">
+                </div>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                <input type="checkbox" class="checkbox step-field"
+                  data-step="${sid}" data-field="pass_full_history"
+                  ${step.pass_full_history ? 'checked' : ''}>
+                <span style="font-size:12px;color:var(--text-dim)">
+                  Pass full history to this step (all previous outputs as context)
+                </span>
+              </label>
+              <!-- RAG pickers -->
+              <div class="form-field" style="margin-top:0.75rem">
+                <label class="form-label">🧠 Knowledge Bases (RAG)</label>
+                <div class="res-picker" id="rag-picker-${sid}">
+                  ${(state.resources.ragIndexes||[]).map(r => `
+                    <label class="res-pick-chip ${(step.rag_indexes||[]).includes(r.id) ? 'checked' : ''}">
+                      <input type="checkbox" class="step-res-check" style="display:none"
+                        data-step="${sid}" data-rtype="rag" data-rid="${escHtml(r.id)}"
+                        ${(step.rag_indexes||[]).includes(r.id) ? 'checked' : ''}
+                        onchange="this.closest('.res-pick-chip').classList.toggle('checked',this.checked)">
+                      ${escHtml(r.name)}
+                    </label>`).join('')}
+                  ${!(state.resources.ragIndexes||[]).length
+                    ? '<span style="color:var(--text-ghost);font-size:11px">No indexes yet — create some in Resources</span>' : ''}
+                </div>
+              </div>
+              <!-- MCP pickers -->
+              <div class="form-field" style="margin-top:0.5rem">
+                <label class="form-label">🔌 MCP Servers</label>
+                <div class="res-picker" id="mcp-picker-${sid}">
+                  ${(state.resources.mcpServers||[]).map(s => `
+                    <label class="res-pick-chip mcp ${(step.mcp_servers||[]).includes(s.id) ? 'checked' : ''}">
+                      <input type="checkbox" class="step-res-check" style="display:none"
+                        data-step="${sid}" data-rtype="mcp" data-rid="${escHtml(s.id)}"
+                        ${(step.mcp_servers||[]).includes(s.id) ? 'checked' : ''}
+                        onchange="this.closest('.res-pick-chip').classList.toggle('checked',this.checked)">
+                      ${escHtml(s.name)}
+                    </label>`).join('')}
+                  ${!(state.resources.mcpServers||[]).length
+                    ? '<span style="color:var(--text-ghost);font-size:11px">No servers yet — add some in Resources</span>' : ''}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      _renderBuilder() {
+        const pl = state.pipelines.current;
+        if (!pl) return;
+        const titleEl = document.getElementById('pl-builder-title');
+        const nameEl  = document.getElementById('pl-name');
+        const descEl  = document.getElementById('pl-desc');
+        const loopsEl = document.getElementById('pl-loops');
+        const stepsEl = document.getElementById('pl-steps');
+        if (titleEl) titleEl.textContent = pl.name || 'New Pipeline';
+        if (nameEl)  nameEl.value  = pl.name || '';
+        if (descEl)  descEl.value  = pl.description || '';
+        if (loopsEl) loopsEl.value = pl.loop_count   || 1;
+        if (!stepsEl) return;
+        if (!pl.steps.length) {
+          stepsEl.innerHTML = '<p class="subtle-text" style="text-align:center;padding:1rem 0">No steps yet \u2014 click \u201cAdd Step\u201d to begin</p>';
+        } else {
+          stepsEl.innerHTML = pl.steps.map((s, i) => Pipelines._stepCard(s, i)).join('');
+        }
+      },
+
+      // ── Actions ─────────────────────────────────────────────────────────
+
+      newPipeline() {
+        state.pipelines.current      = Pipelines._blankPipeline();
+        state.pipelines.expandedStep = null;
+        Pipelines._renderBuilder();
+        Pipelines._renderList();
+      },
+
+      loadIntoBuilder(pipelineOrJson) {
+        const p = typeof pipelineOrJson === 'string'
+          ? JSON.parse(pipelineOrJson) : pipelineOrJson;
+        state.pipelines.current      = JSON.parse(JSON.stringify(p));
+        state.pipelines.expandedStep = null;
+        Pipelines._renderBuilder();
+        Pipelines._renderList();
+      },
+
+      addStep() {
+        if (!state.pipelines.current) Pipelines.newPipeline();
+        Pipelines._readFields();
+        const step = Pipelines._blankStep();
+        state.pipelines.current.steps.push(step);
+        state.pipelines.expandedStep = step.id;
+        Pipelines._renderBuilder();
+      },
+
+      removeStep(stepId) {
+        if (!state.pipelines.current) return;
+        Pipelines._readFields();
+        state.pipelines.current.steps =
+          state.pipelines.current.steps.filter(s => s.id !== stepId);
+        if (state.pipelines.expandedStep === stepId) state.pipelines.expandedStep = null;
+        Pipelines._renderBuilder();
+      },
+
+      moveStep(stepId, dir) {
+        if (!state.pipelines.current) return;
+        Pipelines._readFields();
+        const steps = state.pipelines.current.steps;
+        const idx   = steps.findIndex(s => s.id === stepId);
+        if (idx < 0) return;
+        const newIdx = idx + dir;
+        if (newIdx < 0 || newIdx >= steps.length) return;
+        [steps[idx], steps[newIdx]] = [steps[newIdx], steps[idx]];
+        Pipelines._renderBuilder();
+      },
+
+      toggleStep(stepId) {
+        Pipelines._readFields();
+        state.pipelines.expandedStep =
+          state.pipelines.expandedStep === stepId ? null : stepId;
+        Pipelines._renderBuilder();
+      },
+
+      async save() {
+        if (!state.pipelines.current) return;
+        Pipelines._readFields();
+        const pl = state.pipelines.current;
+        if (!pl.name.trim()) {
+          Toast.show('Pipeline name is required', 'warning');
+          document.getElementById('pl-name')?.focus();
+          return;
+        }
+        try {
+          await API.post('/api/pipelines', pl);
+          Toast.show(`\u201c${pl.name}\u201d saved`, 'success');
+          await Pipelines.loadList();
+        } catch (e) {
+          Toast.show('Save failed: ' + e.message, 'error');
+        }
+      },
+
+      async deletePipeline(id) {
+        if (!confirm('Delete this pipeline?')) return;
+        try {
+          await API.delete_(`/api/pipelines/${encodeURIComponent(id)}`);
+          Toast.show('Pipeline deleted', 'success');
+          if (state.pipelines.current?.id === id) Pipelines.newPipeline();
+          await Pipelines.loadList();
+        } catch (e) {
+          Toast.show('Delete failed: ' + e.message, 'error');
+        }
+      },
+
+      // ── Execution ────────────────────────────────────────────────────────
+
+      clearLog() {
+        const el = document.getElementById('pl-log');
+        if (el) el.innerHTML = '<p class="subtle-text" style="text-align:center;padding:1.5rem">Run output will appear here</p>';
+      },
+
+      stopRun() {
+        if (state.pipelines.runAbort) state.pipelines.runAbort.abort();
+      },
+
+      async run() {
+        if (state.pipelines.running) return;
+        Pipelines._readFields();
+        const pl = state.pipelines.current;
+        if (!pl?.steps.length) {
+          Toast.show('Add at least one step before running', 'warning'); return;
+        }
+        const input = document.getElementById('pl-input')?.value.trim();
+        if (!input) {
+          Toast.show('Enter an initial input first', 'warning');
+          document.getElementById('pl-input')?.focus();
+          return;
+        }
+        await Pipelines._doRun('/api/pipelines/run-inline', { pipeline: pl, input });
+      },
+
+      async runSaved(id) {
+        const pl = state.pipelines.list.find(p => p.id === id);
+        if (pl) Pipelines.loadIntoBuilder(pl);
+        const input = document.getElementById('pl-input')?.value.trim();
+        if (!input) {
+          Toast.show('Enter an input below, then click \u25b6 Run', 'info', 3000);
+          document.getElementById('pl-input')?.focus();
+          return;
+        }
+        await Pipelines._doRun(`/api/pipelines/${encodeURIComponent(id)}/run`, { input });
+      },
+
+      async _doRun(url, body) {
+        state.pipelines.running  = true;
+        state.pipelines.runAbort = new AbortController();
+        Pipelines.clearLog();
+
+        const runBtn  = document.getElementById('pl-run-btn');
+        const stopBtn = document.getElementById('pl-stop-btn');
+        if (runBtn)  { runBtn.disabled = true; runBtn.textContent = 'Running\u2026'; }
+        if (stopBtn) stopBtn.style.display = '';
+
+        let currentContentEl = null;
+
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: state.pipelines.runAbort.signal,
+          });
+
+          const reader  = res.body.getReader();
+          const decoder = new TextDecoder();
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const raw = decoder.decode(value, { stream: true });
+            for (const line of raw.split('\n')) {
+              if (!line.startsWith('data: ')) continue;
+              let evt; try { evt = JSON.parse(line.slice(6)); } catch (_) { continue; }
+
+              if (evt.type === 'start') {
+                Pipelines._logAppend(
+                  `<p style="color:var(--text-dim);font-size:12px;margin-bottom:0.25rem">`
+                  + `\u25b6 ${escHtml(evt.name)} \u2014 `
+                  + `${evt.total_steps} step${evt.total_steps !== 1 ? 's' : ''} \u00d7 `
+                  + `${evt.loop_count} loop${evt.loop_count !== 1 ? 's' : ''}</p>`
+                );
+
+              } else if (evt.type === 'step_start') {
+                const color   = STEP_COLORS[evt.step_idx % STEP_COLORS.length];
+                const loopTag = evt.loop > 0
+                  ? ` <span style="color:var(--text-ghost)">\u00b7 Loop ${evt.loop + 1}</span>` : '';
+                const blockId = `pl-blk-${evt.loop}-${evt.step_idx}`;
+                const block   = document.createElement('div');
+                block.id        = blockId;
+                block.className = 'pl-log-block';
+                block.innerHTML = `
+                  <div class="pl-log-hdr">
+                    <span class="pl-log-dot" style="background:${color}"></span>
+                    <span>${escHtml(evt.step_name)}</span>
+                    <span style="font-family:monospace;font-size:10px;color:var(--text-ghost)">${escHtml(evt.model)}</span>
+                    ${loopTag}
+                  </div>
+                  <div class="pl-log-content" id="${blockId}-c" style="white-space:pre-wrap"></div>`;
+                Pipelines._logAppendEl(block);
+                currentContentEl = document.getElementById(blockId + '-c');
+
+              } else if (evt.type === 'chunk' && currentContentEl) {
+                currentContentEl.textContent += evt.content;
+                Pipelines._logScrollBottom();
+
+              } else if (evt.type === 'step_done' && currentContentEl) {
+                // Re-render as markdown
+                if (window.marked) {
+                  currentContentEl.classList.add('md-content');
+                  currentContentEl.style.whiteSpace = '';
+                  currentContentEl.innerHTML = marked.parse(evt.output);
+                  if (window.hljs)
+                    currentContentEl.querySelectorAll('pre code')
+                      .forEach(b => hljs.highlightElement(b));
+                }
+                // Copy button (safe event listener, no HTML injection)
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'copy-msg-btn';
+                copyBtn.style.marginTop = '6px';
+                copyBtn.textContent = '\ud83d\udccb Copy';
+                const captured = evt.output;
+                copyBtn.addEventListener('click', function () {
+                  navigator.clipboard.writeText(captured).then(() => {
+                    this.textContent = '\u2713 Copied';
+                    setTimeout(() => { this.textContent = '\ud83d\udccb Copy'; }, 1500);
+                  });
+                });
+                currentContentEl.appendChild(copyBtn);
+                currentContentEl = null;
+
+              } else if (evt.type === 'loop_done') {
+                const total = state.pipelines.current?.loop_count ?? 1;
+                if (evt.loop < total - 1)
+                  Pipelines._logAppend(
+                    `<div class="pl-loop-divider">\u2500\u2500 Loop ${evt.loop + 1} complete \u2500\u2500</div>`
+                  );
+
+              } else if (evt.type === 'done') {
+                Pipelines._logAppend('<div class="pl-done-msg">\u2713 Pipeline complete</div>');
+
+              } else if (evt.type === 'error') {
+                Pipelines._logAppend(
+                  `<div style="color:var(--error);font-size:13px">`
+                  + `\u26a0 Step ${evt.step_idx + 1}: ${escHtml(evt.message)}</div>`
+                );
+              }
+            }
+          }
+        } catch (e) {
+          if (e.name === 'AbortError') {
+            Pipelines._logAppend('<div style="color:var(--text-dim);font-size:12px">Stopped by user.</div>');
+          } else {
+            Pipelines._logAppend(`<div style="color:var(--error)">\u26a0 ${escHtml(e.message)}</div>`);
+          }
+        }
+
+        state.pipelines.running  = false;
+        state.pipelines.runAbort = null;
+        if (runBtn)  { runBtn.disabled = false; runBtn.textContent = '\u25b6 Run'; }
+        if (stopBtn) stopBtn.style.display = 'none';
+      },
+
+      _logAppend(html) {
+        const logEl = document.getElementById('pl-log');
+        if (!logEl) return;
+        // Remove placeholder on first use
+        const ph = logEl.querySelector('p.subtle-text');
+        if (ph) ph.remove();
+        const div = document.createElement('div');
+        div.innerHTML = html;
+        logEl.appendChild(div);
+        logEl.scrollTop = logEl.scrollHeight;
+      },
+
+      _logAppendEl(el) {
+        const logEl = document.getElementById('pl-log');
+        if (!logEl) return;
+        const ph = logEl.querySelector('p.subtle-text');
+        if (ph) ph.remove();
+        logEl.appendChild(el);
+        logEl.scrollTop = logEl.scrollHeight;
+      },
+
+      _logScrollBottom() {
+        const logEl = document.getElementById('pl-log');
+        if (logEl) logEl.scrollTop = logEl.scrollHeight;
+      },
+    };
+
+    // ── Resources ─────────────────────────────────────────────────────────
+    /**
+     * Resources module — RAG knowledge bases + MCP server registry.
+     * State lives in state.resources (ragIndexes, mcpServers).
+     */
+    const Resources = {
+
+      async init() {
+        await Promise.all([Resources.loadRAG(), Resources.loadMCP()]);
+      },
+
+      // ── RAG ─────────────────────────────────────────────────────────────
+
+      async loadRAG() {
+        try {
+          const data = await API.get('/api/resources/rag');
+          state.resources.ragIndexes = data.rag_indexes || [];
+          Resources._renderRAGList();
+        } catch (e) {
+          const el = document.getElementById('rag-list');
+          if (el) el.innerHTML = '<p class="subtle-text" style="color:var(--error)">Failed to load</p>';
+        }
+      },
+
+      _renderRAGList() {
+        const el = document.getElementById('rag-list');
+        if (!el) return;
+        const list = state.resources.ragIndexes;
+        if (!list.length) {
+          el.innerHTML = '<p class="subtle-text" style="padding:8px 0">No knowledge bases yet.</p>';
+          return;
+        }
+        el.innerHTML = list.map(r => Resources._ragCard(r)).join('');
+      },
+
+      _ragCard(r) {
+        const statusColors = { ready: 'var(--success)', indexing: 'var(--warn)', error: 'var(--error)', empty: 'var(--text-dim)' };
+        const statusIcons  = { ready: '✓', indexing: '⏳', error: '✗', empty: '○' };
+        const color = statusColors[r.status] || 'var(--text-dim)';
+        const icon  = statusIcons[r.status]  || '○';
+        const rid   = escHtml(r.id);
+        const docsHtml = r.documents?.length
+          ? r.documents.map(d => `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:3px 0">
+                <span style="font-size:12px;color:var(--text-dim)">${escHtml(d.filename)}
+                  <span style="color:var(--text-ghost)">${_fmtBytes(d.size)}</span></span>
+                <button class="icon-btn" style="color:var(--error);font-size:11px"
+                  onclick="LLMHub.Resources.removeDoc('${rid}','${escHtml(d.id)}')">✕</button>
+              </div>`).join('')
+          : '<p class="subtle-text" style="font-size:12px;padding:3px 0">No documents uploaded.</p>';
+        return `
+          <div class="res-card">
+            <div class="res-card-header">
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span class="res-name">${escHtml(r.name)}</span>
+                  <span style="color:${color};font-size:11px">${icon} ${escHtml(r.status)}${r.chunk_count ? ' · ' + r.chunk_count + ' chunks' : ''}</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-ghost);margin-top:2px">${escHtml(r.description || r.embedding_model)}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;align-items:flex-start">
+                ${r.documents?.length ? `<button class="btn btn-sm btn-primary" onclick="LLMHub.Resources.buildIndex('${rid}')">⚡ Build</button>` : ''}
+                <button class="icon-btn" style="color:var(--error)" onclick="LLMHub.Resources.deleteRAG('${rid}')">✕</button>
+              </div>
+            </div>
+            <div class="res-card-body">
+              ${docsHtml}
+              <label class="res-upload-label" style="margin-top:8px">
+                <span class="btn btn-secondary btn-sm">📎 Upload file</span>
+                <input type="file" style="display:none"
+                  accept=".txt,.md,.pdf,.py,.js,.ts,.json,.csv,.yaml,.yml,.html,.rst"
+                  onchange="LLMHub.Resources.uploadDoc('${rid}', this)">
+              </label>
+              ${r.status === 'error' ? `<p style="color:var(--error);font-size:12px;margin-top:6px">⚠ ${escHtml(r.error)}</p>` : ''}
+              <div id="rag-progress-${rid}" class="rag-progress-box" style="display:none;margin-top:8px"></div>
+            </div>
+          </div>`;
+      },
+
+      async createRAG(e) {
+        e.preventDefault();
+        const name  = document.getElementById('rag-new-name')?.value.trim();
+        const model = document.getElementById('rag-new-model')?.value.trim();
+        const prov  = document.getElementById('rag-new-provider')?.value.trim();
+        const desc  = document.getElementById('rag-new-desc')?.value.trim();
+        if (!name || !model || !prov) { Toast.show('Name, provider and embedding model are required', 'warning'); return; }
+        const btn = e.target.querySelector('[type=submit]');
+        btn.disabled = true; btn.textContent = 'Creating…';
+        try {
+          await API.post('/api/resources/rag', { name, description: desc, embedding_provider: prov, embedding_model: model });
+          Toast.show(`"${name}" created`, 'success');
+          e.target.reset();
+          document.getElementById('rag-create-panel').style.display = 'none';
+          await Resources.loadRAG();
+        } catch (err) {
+          Toast.show('Failed: ' + err.message, 'error');
+        } finally { btn.disabled = false; btn.textContent = 'Create'; }
+      },
+
+      async deleteRAG(id) {
+        if (!confirm('Delete this knowledge base and all its data?')) return;
+        try {
+          await API.delete_(`/api/resources/rag/${encodeURIComponent(id)}`);
+          Toast.show('Deleted', 'success');
+          await Resources.loadRAG();
+        } catch (e) { Toast.show('Delete failed: ' + e.message, 'error'); }
+      },
+
+      async uploadDoc(indexId, inputEl) {
+        const file = inputEl.files?.[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append('file', file);
+        inputEl.value = '';
+        try {
+          const res = await fetch(`/api/resources/rag/${encodeURIComponent(indexId)}/upload`, {
+            method: 'POST', body: formData,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          Toast.show(`${file.name} uploaded`, 'success');
+          await Resources.loadRAG();
+        } catch (e) { Toast.show('Upload failed: ' + e.message, 'error'); }
+      },
+
+      async removeDoc(indexId, docId) {
+        try {
+          await API.delete_(`/api/resources/rag/${encodeURIComponent(indexId)}/docs/${encodeURIComponent(docId)}`);
+          Toast.show('Document removed', 'success');
+          await Resources.loadRAG();
+        } catch (e) { Toast.show('Remove failed: ' + e.message, 'error'); }
+      },
+
+      async buildIndex(indexId) {
+        const progressEl = document.getElementById(`rag-progress-${indexId}`);
+        if (progressEl) { progressEl.style.display = 'block'; progressEl.textContent = 'Starting…'; }
+        try {
+          const res = await fetch(`/api/resources/rag/${encodeURIComponent(indexId)}/build`, { method: 'POST' });
+          const reader  = res.body.getReader();
+          const decoder = new TextDecoder();
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            for (const line of decoder.decode(value, { stream: true }).split('\n')) {
+              if (!line.startsWith('data: ')) continue;
+              try {
+                const evt = JSON.parse(line.slice(6));
+                if (evt.type === 'progress' && progressEl) progressEl.textContent = evt.message;
+                else if (evt.type === 'done') {
+                  Toast.show(`Built: ${evt.chunk_count} chunks`, 'success');
+                  if (progressEl) progressEl.style.display = 'none';
+                  await Resources.loadRAG();
+                } else if (evt.type === 'error') {
+                  Toast.show('Build error: ' + evt.message, 'error');
+                  if (progressEl) progressEl.textContent = '⚠ ' + evt.message;
+                  await Resources.loadRAG();
+                }
+              } catch (_) {}
+            }
+          }
+        } catch (e) { Toast.show('Build failed: ' + e.message, 'error'); }
+      },
+
+      // ── MCP ─────────────────────────────────────────────────────────────
+
+      async loadMCP() {
+        try {
+          const data = await API.get('/api/resources/mcp');
+          state.resources.mcpServers = data.mcp_servers || [];
+          Resources._renderMCPList();
+        } catch (e) {
+          const el = document.getElementById('mcp-list');
+          if (el) el.innerHTML = '<p class="subtle-text" style="color:var(--error)">Failed to load</p>';
+        }
+      },
+
+      _renderMCPList() {
+        const el = document.getElementById('mcp-list');
+        if (!el) return;
+        const list = state.resources.mcpServers;
+        if (!list.length) {
+          el.innerHTML = '<p class="subtle-text" style="padding:8px 0">No MCP servers yet.</p>';
+          return;
+        }
+        el.innerHTML = list.map(s => Resources._mcpCard(s)).join('');
+      },
+
+      _mcpCard(s) {
+        const connected = s.status === 'connected';
+        const statusColor = connected ? 'var(--success)' : s.status === 'error' ? 'var(--error)' : 'var(--text-dim)';
+        const sid = escHtml(s.id);
+        const toolsHtml = s.tools?.length
+          ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">
+               ${s.tools.map(t => `<span class="tool-pill" title="${escHtml(t.description)}">${escHtml(t.name)}</span>`).join('')}
+             </div>` : '';
+        const bodyContent = toolsHtml || s.error
+          ? `<div class="res-card-body">${toolsHtml}${s.error ? `<p style="color:var(--error);font-size:12px;margin-top:6px">⚠ ${escHtml(s.error)}</p>` : ''}</div>` : '';
+        return `
+          <div class="res-card">
+            <div class="res-card-header">
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span class="res-name">${escHtml(s.name)}</span>
+                  <span style="color:${statusColor};font-size:11px">● ${escHtml(s.status)}${connected ? ' · ' + (s.tools?.length || 0) + ' tools' : ''}</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-ghost);margin-top:2px">${escHtml(s.transport === 'stdio' ? s.command : s.url)}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;align-items:flex-start">
+                <button class="btn btn-sm btn-secondary" onclick="LLMHub.Resources.connectMCP('${sid}')">🔌 Connect</button>
+                <button class="icon-btn" style="color:var(--error)" onclick="LLMHub.Resources.deleteMCP('${sid}')">✕</button>
+              </div>
+            </div>
+            ${bodyContent}
+          </div>`;
+      },
+
+      async createMCP(e) {
+        e.preventDefault();
+        const transport = document.getElementById('mcp-new-transport')?.value;
+        const name      = document.getElementById('mcp-new-name')?.value.trim();
+        const url       = document.getElementById('mcp-new-url')?.value.trim();
+        const cmd       = document.getElementById('mcp-new-cmd')?.value.trim();
+        const argsRaw   = document.getElementById('mcp-new-args')?.value.trim();
+        const desc      = document.getElementById('mcp-new-desc')?.value.trim();
+        if (!name) { Toast.show('Name is required', 'warning'); return; }
+        if (transport === 'http_sse' && !url) { Toast.show('URL required for HTTP/SSE', 'warning'); return; }
+        if (transport === 'stdio' && !cmd)    { Toast.show('Command required for stdio', 'warning'); return; }
+        const btn = e.target.querySelector('[type=submit]');
+        btn.disabled = true; btn.textContent = 'Creating…';
+        try {
+          await API.post('/api/resources/mcp', {
+            name, description: desc, transport,
+            url: url || '', command: cmd || '',
+            args: argsRaw ? argsRaw.trim().split(/\s+/) : [],
+          });
+          Toast.show(`"${name}" added`, 'success');
+          e.target.reset();
+          document.getElementById('mcp-create-panel').style.display = 'none';
+          Resources._showTransport('http_sse');
+          await Resources.loadMCP();
+        } catch (err) {
+          Toast.show('Failed: ' + err.message, 'error');
+        } finally { btn.disabled = false; btn.textContent = 'Create'; }
+      },
+
+      _showTransport(val) {
+        const urlF = document.getElementById('mcp-url-field');
+        const stdF = document.getElementById('mcp-stdio-field');
+        if (urlF) urlF.style.display = val === 'http_sse' ? '' : 'none';
+        if (stdF) stdF.style.display = val === 'stdio'    ? '' : 'none';
+      },
+
+      onTransportChange(val) { Resources._showTransport(val); },
+
+      async deleteMCP(id) {
+        if (!confirm('Delete this MCP server?')) return;
+        try {
+          await API.delete_(`/api/resources/mcp/${encodeURIComponent(id)}`);
+          Toast.show('Deleted', 'success');
+          await Resources.loadMCP();
+        } catch (e) { Toast.show('Delete failed: ' + e.message, 'error'); }
+      },
+
+      async connectMCP(id) {
+        Toast.show('Connecting…', 'info', 2000);
+        try {
+          const data = await API.post(`/api/resources/mcp/${encodeURIComponent(id)}/connect`, {});
+          if (data.ok) {
+            Toast.show(`Connected — ${data.tools_count} tool${data.tools_count !== 1 ? 's' : ''} found`, 'success');
+          } else {
+            Toast.show('Connection failed: ' + data.error, 'error');
+          }
+          await Resources.loadMCP();
+        } catch (e) { Toast.show('Connect failed: ' + e.message, 'error'); }
+      },
+    };
+
+    // ── Home ─────────────────────────────────────────────────────────────
+    const Home = {
+      /** Static panel — no server calls needed. */
+      init() {},
+    };
+
+    // ── Internal helpers ─────────────────────────────────────────────────
+    function _setNavStatus(type, text) {
+      const dot  = document.getElementById('nav-dot');
+      const span = document.getElementById('nav-status-text');
+      if (dot)  dot.className = `dot dot-${type}`;
+      if (span) span.textContent = text;
+    }
+
+    // ── Public API ────────────────────────────────────────────────────────
+    return {
+      init() {
+        // Setup marked
+        if (window.marked) marked.setOptions({ breaks: true, gfm: true });
+
+        // Global keyboard shortcuts
+        document.addEventListener('keydown', e => {
+          // Ctrl+Enter → send chat message
+          if (e.ctrlKey && e.key === 'Enter' && state.currentTab === 'chat') {
+            e.preventDefault();
+            Chat.send();
+          }
+          // Esc → stop streaming
+          if (e.key === 'Escape' && state.chat.streaming) {
+            Chat.stop();
+          }
+          // Alt+1-4 → quick tab navigation
+          if (e.altKey && ['1','2','3','4','5','6','7'].includes(e.key)) {
+            e.preventDefault();
+            const tabs = ['home', 'dashboard', 'chat', 'config', 'commands', 'resources', 'pipelines'];
+            Router.navigate(tabs[+e.key - 1]);
+          }
+        });
+
+        // Initial data load
+        Dashboard.update();
+        Dashboard.startAutoRefresh();
+      },
+
+      // Expose sub-modules as public API for HTML onclick handlers
+      Router,
+      Home,
+      Dashboard,
+      Chat,
+      Config,
+      Commands,
+      Resources,
+      Pipelines,
+      Toast,
+    };
+  })();
+
+  // Bootstrap
+  document.addEventListener('DOMContentLoaded', () => LLMHub.init());
+  </script>
+</body>
+</html>
